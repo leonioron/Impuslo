@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Impulso</string>
+    <string name="title_activity_main">Impulso</string>
+    <string name="package_name">app.impulso.metas</string>
+    <string name="custom_url_scheme">app.impulso.metas</string>
+</resources>

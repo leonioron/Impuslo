@@ -1,0 +1,6 @@
+{
+  "name": "Impulso",
+  "description": "Incentivador pessoal offline que transforma suas metas em rotina diária, mostra quanto falta com gráficos motivacionais e mantém seu foco com notificações personalizadas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
