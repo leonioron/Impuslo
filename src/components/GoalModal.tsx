@@ -1,18 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Check, Sparkles, X } from 'lucide-react';
-import type { DayPeriod, Goal, GoalCategory, WeekdayIndex } from '../types';
-import {
-  addDays,
-  ALL_WEEKDAYS,
-  formatNumberCompact,
-  toLocalDateKey,
-  WEEKDAY_SHORT,
-} from '../utils/dates';
-import {
-  calculateGoalProjection,
-  CATEGORY_LABELS,
-  PERIOD_LABELS,
-} from '../utils/routineEngine';
+import { useState } from 'react';
+import { Check, X } from 'lucide-react';
+import type { Goal, GoalCategory, WeekdayIndex } from '../types';
+import { ALL_WEEKDAYS, WEEKDAY_SHORT } from '../utils/dates';
+import { CATEGORY_LABELS } from '../utils/routineEngine';
 import { validateGoalForm } from '../utils/validation';
 
 interface GoalModalProps {
@@ -23,60 +13,28 @@ interface GoalModalProps {
       title: string;
       category: GoalCategory;
       targetValue: number;
-      currentValue: number;
       unit: string;
-      deadline: string;
-      preferredPeriod: DayPeriod;
       activeDays: WeekdayIndex[];
       notes: string;
-      autoGenerateRoutine: boolean;
     },
     editingId: string | null
   ) => void;
 }
 
 export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
-  const today = toLocalDateKey();
   const [title, setTitle] = useState(initialGoal?.title ?? '');
   const [category, setCategory] = useState<GoalCategory>(
     initialGoal?.category ?? 'estudo'
   );
   const [targetValue, setTargetValue] = useState(
-    String(initialGoal?.targetValue ?? 100)
+    String(initialGoal?.targetValue ?? 1)
   );
-  const [currentValue, setCurrentValue] = useState(
-    String(initialGoal?.currentValue ?? 0)
-  );
-  const [unit, setUnit] = useState(initialGoal?.unit ?? 'páginas');
-  const [deadline, setDeadline] = useState(
-    initialGoal?.deadline ?? addDays(today, 30)
-  );
-  const [preferredPeriod, setPreferredPeriod] = useState<DayPeriod>(
-    initialGoal?.preferredPeriod ?? 'morning'
-  );
+  const [unit, setUnit] = useState(initialGoal?.unit ?? 'vez');
   const [activeDays, setActiveDays] = useState<WeekdayIndex[]>(
-    initialGoal?.activeDays ?? [1, 2, 3, 4, 5]
+    initialGoal?.activeDays ?? [...ALL_WEEKDAYS]
   );
   const [notes, setNotes] = useState(initialGoal?.notes ?? '');
-  const [autoGenerateRoutine, setAutoGenerateRoutine] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const previewProjection = useMemo(() => {
-    const tVal = Number(targetValue.replace(',', '.'));
-    const cVal = Number(currentValue.replace(',', '.'));
-    if (!Number.isFinite(tVal) || tVal <= 0 || !deadline) return null;
-    return calculateGoalProjection(
-      {
-        targetValue: tVal,
-        currentValue: Number.isFinite(cVal) ? Math.max(0, cVal) : 0,
-        startDate: initialGoal?.startDate ?? today,
-        deadline,
-        activeDays,
-        status: 'active',
-      },
-      today
-    );
-  }, [targetValue, currentValue, deadline, activeDays, initialGoal?.startDate, today]);
 
   const toggleDay = (day: WeekdayIndex) => {
     setActiveDays((prev) =>
@@ -89,14 +47,11 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedTarget = Number(targetValue.replace(',', '.'));
-    const parsedCurrent = Number(currentValue.replace(',', '.'));
 
     const check = validateGoalForm({
       title,
       targetValue: parsedTarget,
-      currentValue: parsedCurrent,
       unit,
-      deadline,
       activeDays,
     });
 
@@ -110,13 +65,9 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
         title: title.trim(),
         category,
         targetValue: parsedTarget,
-        currentValue: parsedCurrent,
         unit: unit.trim(),
-        deadline,
-        preferredPeriod,
         activeDays,
         notes: notes.trim(),
-        autoGenerateRoutine,
       },
       initialGoal?.id ?? null
     );
@@ -165,51 +116,32 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex.: Ler 250 páginas até o fim do mês"
+              placeholder="Ex.: Ler 15 páginas de livro"
               className="w-full min-w-0 min-h-[44px] px-3.5 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent"
             />
+          </div>
+
+          <div className="space-y-1.5 min-w-0">
+            <label className="text-xs font-medium text-secondary block">
+              Categoria
+            </label>
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value as GoalCategory)}
+              className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
+            >
+              {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
+                <option key={cat} value={cat}>
+                  {CATEGORY_LABELS[cat]}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-2 gap-3 min-w-0">
             <div className="space-y-1.5 min-w-0">
               <label className="text-xs font-medium text-secondary block">
-                Categoria
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value as GoalCategory)}
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
-              >
-                {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
-                  <option key={cat} value={cat}>
-                    {CATEGORY_LABELS[cat]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-1.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
-                Período ideal
-              </label>
-              <select
-                value={preferredPeriod}
-                onChange={(e) => setPreferredPeriod(e.target.value as DayPeriod)}
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
-              >
-                {(Object.keys(PERIOD_LABELS) as DayPeriod[]).map((per) => (
-                  <option key={per} value={per}>
-                    {PERIOD_LABELS[per]}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2.5 min-w-0">
-            <div className="space-y-1.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
-                Alvo
+                Meta diária
               </label>
               <input
                 type="number"
@@ -224,43 +156,16 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
 
             <div className="space-y-1.5 min-w-0">
               <label className="text-xs font-medium text-secondary block">
-                Já feito
-              </label>
-              <input
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="any"
-                value={currentValue}
-                onChange={(e) => setCurrentValue(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle font-mono-num text-sm text-primary focus:outline-none focus:border-accent"
-              />
-            </div>
-
-            <div className="space-y-1.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
                 Unidade
               </label>
               <input
                 type="text"
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                placeholder="páginas, km..."
+                placeholder="páginas, km, min..."
                 className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5 min-w-0">
-            <label className="text-xs font-medium text-secondary block">
-              Data limite
-            </label>
-            <input
-              type="date"
-              value={deadline}
-              onChange={(e) => setDeadline(e.target.value)}
-              className="w-full min-w-0 min-h-[44px] px-3.5 rounded-xl bg-surface-elevated border border-subtle font-mono-num text-sm text-primary focus:outline-none focus:border-accent"
-            />
           </div>
 
           <div className="space-y-2 min-w-0">
@@ -287,37 +192,6 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
               })}
             </div>
           </div>
-
-          {/* Sugestão Automática de Rotina por Prazo */}
-          {previewProjection && previewProjection.remaining > 0 && (
-            <div className="p-3.5 rounded-xl bg-accent-soft border border-accent space-y-2 min-w-0">
-              <div className="flex items-center gap-2 text-xs font-semibold text-accent">
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <span>Sugestão automática de rotina</span>
-              </div>
-              <p className="text-xs text-primary leading-relaxed tabular-nums">
-                Faltam <strong>{formatNumberCompact(previewProjection.remaining)} {unit || 'un'}</strong> em{' '}
-                <strong>{previewProjection.activeDaysLeft}</strong> dias ativos. Cota sugerida:{' '}
-                <strong>
-                  {formatNumberCompact(previewProjection.suggestedDailyQuota)} {unit || 'un'}/dia
-                </strong>
-                .
-              </p>
-              <label className="flex items-center gap-2.5 text-xs text-primary pt-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoGenerateRoutine}
-                  onChange={(e) => setAutoGenerateRoutine(e.target.checked)}
-                  className="w-4 h-4 accent-[var(--accent-primary)]"
-                />
-                <span>
-                  {initialGoal
-                    ? 'Atualizar bloco automático na rotina diária'
-                    : 'Criar bloco automático editável na rotina diária'}
-                </span>
-              </label>
-            </div>
-          )}
 
           <div className="space-y-1.5 min-w-0">
             <label className="text-xs font-medium text-secondary block">

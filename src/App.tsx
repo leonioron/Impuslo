@@ -8,12 +8,10 @@ import {
 import type {
   AppSettings,
   CheckInLog,
-  DayPeriod,
   Goal,
   GoalCategory,
   ImpulsoData,
   ReminderSchedule,
-  RoutineTask,
   TabId,
   ToastMessage,
   WeekdayIndex,
@@ -26,9 +24,9 @@ import {
   toLocalDateKey,
 } from './utils/dates';
 import {
-  buildAutoRoutineTaskForGoal,
-  getCompletedAmountForTaskOnDate,
-  getTasksForDate,
+  getCompletedAmountForGoalOnDate,
+  getGoalsForDate,
+  isGoalCompletedOnDate,
 } from './utils/routineEngine';
 import {
   loadAppState,
@@ -55,7 +53,6 @@ import { GoalsTab } from './components/GoalsTab';
 import { ProgressTab } from './components/ProgressTab';
 import { SettingsTab } from './components/SettingsTab';
 import { GoalModal } from './components/GoalModal';
-import { RoutineTaskModal } from './components/RoutineTaskModal';
 import { ReminderModal } from './components/ReminderModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { Toast } from './components/Toast';
@@ -83,15 +80,9 @@ export default function App() {
     useState<NotificationPermissionState>('default');
   const firedMinuteRef = useRef<string>('');
 
-  // Estados de modais
   const [goalModalState, setGoalModalState] = useState<{
     open: boolean;
     editing: Goal | null;
-  }>({ open: false, editing: null });
-
-  const [taskModalState, setTaskModalState] = useState<{
-    open: boolean;
-    editing: RoutineTask | null;
   }>({ open: false, editing: null });
 
   const [reminderModalState, setReminderModalState] = useState<{
@@ -120,7 +111,7 @@ export default function App() {
     []
   );
 
-  // Carrega dados persistidos (IndexedDB + localStorage) na inicialização
+  // Carrega dados persistidos (IndexedDB + localStorage)
   useEffect(() => {
     let active = true;
     loadAppState().then((loaded) => {
@@ -136,13 +127,13 @@ export default function App() {
     };
   }, []);
 
-  // Persiste alterações após hidratação
+  // Salva automaticamente após hidratação
   useEffect(() => {
     if (!hydrated) return;
     void saveAppState(data);
   }, [data, hydrated]);
 
-  // Aplica tema semântico no documento raiz
+  // Aplica tema semântico
   useEffect(() => {
     const theme = data.settings.theme;
     const root = document.documentElement;
@@ -162,13 +153,11 @@ export default function App() {
   const todayKey = toLocalDateKey();
 
   const pendingTodayCount = useMemo(() => {
-    const todayTasks = getTasksForDate(data.routineTasks, data.goals, todayKey);
-    return todayTasks.filter(
-      (task) =>
-        getCompletedAmountForTaskOnDate(data.checkIns, task.id, todayKey) <
-        task.dailyAmount
+    const todayGoals = getGoalsForDate(data.goals, todayKey);
+    return todayGoals.filter(
+      (goal) => !isGoalCompletedOnDate(goal, data.checkIns, todayKey)
     ).length;
-  }, [data.routineTasks, data.goals, data.checkIns, todayKey]);
+  }, [data.goals, data.checkIns, todayKey]);
 
   // Sincroniza notificações locais no Android nativo (Capacitor)
   useEffect(() => {
@@ -178,6 +167,7 @@ export default function App() {
       data.reminders,
       data.settings.tone,
       data.goals,
+      data.checkIns,
       pendingTodayCount
     );
   }, [
@@ -186,10 +176,11 @@ export default function App() {
     data.settings.tone,
     data.reminders,
     data.goals,
+    data.checkIns,
     pendingTodayCount,
   ]);
 
-  // Agendador ativo na Web para disparar lembretes no horário exato
+  // Agendador ativo na Web
   useEffect(() => {
     if (!data.settings.notificationsEnabled) return;
 
@@ -213,6 +204,7 @@ export default function App() {
       const msg = buildPersonalizedNotificationMessage(
         data.settings.tone,
         data.goals,
+        data.checkIns,
         pendingTodayCount,
         due.goalId
       );
@@ -230,6 +222,7 @@ export default function App() {
     data.settings.tone,
     data.reminders,
     data.goals,
+    data.checkIns,
     pendingTodayCount,
     showToast,
   ]);
@@ -271,6 +264,7 @@ export default function App() {
     const msg = buildPersonalizedNotificationMessage(
       data.settings.tone,
       data.goals,
+      data.checkIns,
       pendingTodayCount
     );
     const res = await sendImmediateNotification(msg.title, msg.body);
@@ -286,85 +280,53 @@ export default function App() {
       title: string;
       category: GoalCategory;
       targetValue: number;
-      currentValue: number;
       unit: string;
-      deadline: string;
-      preferredPeriod: DayPeriod;
       activeDays: WeekdayIndex[];
       notes: string;
-      autoGenerateRoutine: boolean;
     },
     editingId: string | null
   ) => {
     const nowIso = new Date().toISOString();
-    const isCompleted = payload.currentValue >= payload.targetValue;
 
     setData((prev) => {
-      let nextGoal: Goal;
-      let nextGoals: Goal[];
-
       if (editingId) {
-        const existing = prev.goals.find((g) => g.id === editingId);
-        nextGoal = {
-          id: editingId,
-          title: payload.title,
-          category: payload.category,
-          targetValue: payload.targetValue,
-          currentValue: payload.currentValue,
-          unit: payload.unit,
-          startDate: existing?.startDate ?? todayKey,
-          deadline: payload.deadline,
-          preferredPeriod: payload.preferredPeriod,
-          activeDays: payload.activeDays,
-          status: isCompleted ? 'completed' : 'active',
-          notes: payload.notes || undefined,
-          createdAt: existing?.createdAt ?? nowIso,
-          updatedAt: nowIso,
+        return {
+          ...prev,
+          goals: prev.goals.map((g) =>
+            g.id === editingId
+              ? {
+                  ...g,
+                  title: payload.title,
+                  category: payload.category,
+                  targetValue: payload.targetValue,
+                  unit: payload.unit,
+                  activeDays: payload.activeDays,
+                  notes: payload.notes || undefined,
+                  updatedAt: nowIso,
+                }
+              : g
+          ),
         };
-        nextGoals = prev.goals.map((g) => (g.id === editingId ? nextGoal : g));
-      } else {
-        nextGoal = {
-          id: createId('goal'),
-          title: payload.title,
-          category: payload.category,
-          targetValue: payload.targetValue,
-          currentValue: payload.currentValue,
-          unit: payload.unit,
-          startDate: todayKey,
-          deadline: payload.deadline,
-          preferredPeriod: payload.preferredPeriod,
-          activeDays: payload.activeDays,
-          status: isCompleted ? 'completed' : 'active',
-          notes: payload.notes || undefined,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        };
-        nextGoals = [nextGoal, ...prev.goals];
       }
 
-      let nextTasks = [...prev.routineTasks];
-      if (payload.autoGenerateRoutine) {
-        const existingAutoTask = nextTasks.find(
-          (t) => t.goalId === nextGoal.id && t.autoGenerated
-        );
-        const generated = buildAutoRoutineTaskForGoal(
-          nextGoal,
-          existingAutoTask,
-          todayKey
-        );
-        if (existingAutoTask) {
-          nextTasks = nextTasks.map((t) =>
-            t.id === existingAutoTask.id ? generated : t
-          );
-        } else {
-          nextTasks = [generated, ...nextTasks];
-        }
-      }
+      const created: Goal = {
+        id: createId('goal'),
+        title: payload.title,
+        category: payload.category,
+        targetValue: payload.targetValue,
+        unit: payload.unit,
+        startDate: todayKey,
+        activeDays: payload.activeDays,
+        completedDates: [],
+        enabled: true,
+        notes: payload.notes || undefined,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
 
       return {
         ...prev,
-        goals: nextGoals,
-        routineTasks: nextTasks,
+        goals: [created, ...prev.goals],
       };
     });
 
@@ -372,9 +334,7 @@ export default function App() {
     showToast(
       editingId
         ? 'Meta atualizada com sucesso.'
-        : payload.autoGenerateRoutine
-          ? 'Meta criada e rotina diária sugerida!'
-          : 'Meta criada com sucesso.'
+        : 'Meta criada para hoje e para os próximos dias!'
     );
   };
 
@@ -382,13 +342,12 @@ export default function App() {
     setConfirmState({
       open: true,
       title: 'Excluir meta',
-      message: `Deseja remover "${goal.title}" e seus blocos automáticos da rotina?`,
+      message: `Deseja remover "${goal.title}"?`,
       confirmLabel: 'Excluir',
       onConfirm: () => {
         setData((prev) => ({
           ...prev,
           goals: prev.goals.filter((g) => g.id !== goal.id),
-          routineTasks: prev.routineTasks.filter((t) => t.goalId !== goal.id),
           reminders: prev.reminders.map((r) =>
             r.goalId === goal.id ? { ...r, goalId: null } : r
           ),
@@ -399,37 +358,36 @@ export default function App() {
     });
   };
 
-  const handleAdjustGoalProgress = (goal: Goal, delta: number) => {
+  const handleLogGoalAmount = (
+    goal: Goal,
+    delta: number,
+    dateKey: string
+  ) => {
     if (delta === 0) return;
     const nowIso = new Date().toISOString();
     let justCompleted = false;
 
     setData((prev) => {
-      const nextGoals = prev.goals.map((g) => {
-        if (g.id !== goal.id) return g;
-        const nextVal = Math.max(0, Number((g.currentValue + delta).toFixed(2)));
-        const reached = nextVal >= g.targetValue;
-        if (reached && g.status !== 'completed') {
-          justCompleted = true;
-        }
-        return {
-          ...g,
-          currentValue: nextVal,
-          status: reached ? ('completed' as const) : ('active' as const),
-          updatedAt: nowIso,
-        };
-      });
+      const currentLogged = getCompletedAmountForGoalOnDate(
+        prev.checkIns,
+        goal.id,
+        dateKey
+      );
+      const nextTotal = Math.max(
+        0,
+        Number((currentLogged + delta).toFixed(2))
+      );
+      const effectiveDelta = Number((nextTotal - currentLogged).toFixed(2));
 
-      const nextLogs: CheckInLog[] =
-        delta > 0
+      const nextCheckIns: CheckInLog[] =
+        effectiveDelta !== 0
           ? [
               {
                 id: createId('log'),
-                date: todayKey,
+                date: dateKey,
                 goalId: goal.id,
-                taskId: null,
                 title: goal.title,
-                amount: delta,
+                amount: effectiveDelta,
                 unit: goal.unit,
                 timestamp: nowIso,
               },
@@ -437,139 +395,39 @@ export default function App() {
             ]
           : prev.checkIns;
 
+      const reachedTarget = nextTotal >= goal.targetValue;
+
+      const nextGoals = prev.goals.map((g) => {
+        if (g.id !== goal.id) return g;
+        const alreadyCompleted = g.completedDates.includes(dateKey);
+        if (reachedTarget && !alreadyCompleted) {
+          justCompleted = true;
+          return {
+            ...g,
+            completedDates: [...g.completedDates, dateKey].sort(),
+            updatedAt: nowIso,
+          };
+        }
+        if (!reachedTarget && alreadyCompleted) {
+          return {
+            ...g,
+            completedDates: g.completedDates.filter((d) => d !== dateKey),
+            updatedAt: nowIso,
+          };
+        }
+        return g;
+      });
+
       return {
         ...prev,
         goals: nextGoals,
-        checkIns: nextLogs,
+        checkIns: nextCheckIns,
       };
     });
 
     if (justCompleted) {
-      showToast(`Parabéns! Você alcançou "${goal.title}"!`, 'success');
-    } else if (delta > 0) {
-      showToast(`+${delta} ${goal.unit} registrado.`, 'success');
+      showToast(`Parabéns! "${goal.title}" concluída!`, 'success');
     }
-  };
-
-  const handleLogTaskAmount = (
-    task: RoutineTask,
-    delta: number,
-    dateKey: string
-  ) => {
-    if (delta === 0) return;
-    const nowIso = new Date().toISOString();
-    let goalCompletedTitle: string | null = null;
-
-    setData((prev) => {
-      const newLog: CheckInLog = {
-        id: createId('log'),
-        date: dateKey,
-        goalId: task.goalId,
-        taskId: task.id,
-        title: task.title,
-        amount: delta,
-        unit: task.unit,
-        timestamp: nowIso,
-      };
-
-      const nextGoals = task.goalId
-        ? prev.goals.map((g) => {
-            if (g.id !== task.goalId) return g;
-            const nextVal = Math.max(
-              0,
-              Number((g.currentValue + delta).toFixed(2))
-            );
-            const reached = nextVal >= g.targetValue;
-            if (reached && g.status !== 'completed') {
-              goalCompletedTitle = g.title;
-            }
-            return {
-              ...g,
-              currentValue: nextVal,
-              status: reached ? ('completed' as const) : ('active' as const),
-              updatedAt: nowIso,
-            };
-          })
-        : prev.goals;
-
-      return {
-        ...prev,
-        goals: nextGoals,
-        checkIns: [newLog, ...prev.checkIns],
-      };
-    });
-
-    if (goalCompletedTitle) {
-      showToast(`Meta alcançada: "${goalCompletedTitle}"!`, 'success');
-    } else if (delta > 0) {
-      showToast(`Avanço registrado (+${delta} ${task.unit}).`, 'success');
-    }
-  };
-
-  const handleSaveTask = (
-    payload: {
-      title: string;
-      goalId: string | null;
-      period: DayPeriod;
-      dailyAmount: number;
-      unit: string;
-      activeDays: WeekdayIndex[];
-    },
-    editingId: string | null
-  ) => {
-    const nowIso = new Date().toISOString();
-
-    setData((prev) => {
-      if (editingId) {
-        return {
-          ...prev,
-          routineTasks: prev.routineTasks.map((t) =>
-            t.id === editingId
-              ? {
-                  ...t,
-                  ...payload,
-                  autoGenerated: false,
-                  updatedAt: nowIso,
-                }
-              : t
-          ),
-        };
-      }
-
-      const created: RoutineTask = {
-        id: createId('task'),
-        ...payload,
-        autoGenerated: false,
-        enabled: true,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      return {
-        ...prev,
-        routineTasks: [created, ...prev.routineTasks],
-      };
-    });
-
-    setTaskModalState({ open: false, editing: null });
-    showToast(editingId ? 'Bloco da rotina atualizado.' : 'Bloco adicionado à rotina.');
-  };
-
-  const handleDeleteTask = (task: RoutineTask) => {
-    setTaskModalState({ open: false, editing: null });
-    setConfirmState({
-      open: true,
-      title: 'Excluir bloco da rotina',
-      message: `Remover "${task.title}" da sua rotina diária?`,
-      confirmLabel: 'Excluir',
-      onConfirm: () => {
-        setData((prev) => ({
-          ...prev,
-          routineTasks: prev.routineTasks.filter((t) => t.id !== task.id),
-        }));
-        setConfirmState(null);
-        showToast('Bloco removido da rotina.', 'info');
-      },
-    });
   };
 
   const handleSaveReminder = (
@@ -679,7 +537,7 @@ export default function App() {
       open: true,
       title: 'Restaurar dados iniciais',
       message:
-        'Isso substituirá suas metas e rotina pelos exemplos iniciais do Impulso.',
+        'Isso substituirá suas metas pelos exemplos iniciais do Impulso.',
       confirmLabel: 'Restaurar',
       onConfirm: () => {
         void resetToSeedState().then((fresh) => {
@@ -720,7 +578,7 @@ export default function App() {
       />
       <div className="h-safe-top" aria-hidden="true" />
 
-      {/* Cabeçalho sticky abaixo da faixa segura: apenas Logo + versão no mobile; nav superior no desktop */}
+      {/* Cabeçalho sticky abaixo da faixa segura */}
       <header className="sticky top-safe-top z-40 bg-canvas/95 backdrop-blur-md border-b border-subtle">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8 min-w-0">
           <AppLogo />
@@ -755,25 +613,20 @@ export default function App() {
         {activeTab === 'today' && (
           <TodayTab
             goals={data.goals}
-            routineTasks={data.routineTasks}
             checkIns={data.checkIns}
-            settings={data.settings}
             selectedDate={selectedDate}
             onSelectDate={setSelectedDate}
-            onLogTaskAmount={handleLogTaskAmount}
-            onOpenNewTask={() =>
-              setTaskModalState({ open: true, editing: null })
+            onLogGoalAmount={handleLogGoalAmount}
+            onOpenNewGoal={() =>
+              setGoalModalState({ open: true, editing: null })
             }
-            onOpenEditTask={(task) =>
-              setTaskModalState({ open: true, editing: task })
-            }
-            onTriggerQuickBoostNotification={handleSendTestNotification}
           />
         )}
 
         {activeTab === 'goals' && (
           <GoalsTab
             goals={data.goals}
+            checkIns={data.checkIns}
             onOpenNewGoal={() =>
               setGoalModalState({ open: true, editing: null })
             }
@@ -781,16 +634,11 @@ export default function App() {
               setGoalModalState({ open: true, editing: goal })
             }
             onRequestDeleteGoal={handleRequestDeleteGoal}
-            onAdjustGoalProgress={handleAdjustGoalProgress}
           />
         )}
 
         {activeTab === 'progress' && (
-          <ProgressTab
-            goals={data.goals}
-            routineTasks={data.routineTasks}
-            checkIns={data.checkIns}
-          />
+          <ProgressTab goals={data.goals} checkIns={data.checkIns} />
         )}
 
         {activeTab === 'settings' && (
@@ -853,16 +701,6 @@ export default function App() {
           initialGoal={goalModalState.editing}
           onClose={() => setGoalModalState({ open: false, editing: null })}
           onSave={handleSaveGoal}
-        />
-      )}
-
-      {taskModalState.open && (
-        <RoutineTaskModal
-          initialTask={taskModalState.editing}
-          goals={data.goals}
-          onClose={() => setTaskModalState({ open: false, editing: null })}
-          onSave={handleSaveTask}
-          onDelete={handleDeleteTask}
         />
       )}
 

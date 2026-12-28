@@ -85,9 +85,10 @@ export function SettingsTab({
       buildPersonalizedNotificationMessage(
         data.settings.tone,
         data.goals,
+        data.checkIns,
         pendingTodayCount
       ),
-    [data.settings.tone, data.goals, pendingTodayCount]
+    [data.settings.tone, data.goals, data.checkIns, pendingTodayCount]
   );
 
   const sortedReminders = useMemo(

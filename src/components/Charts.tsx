@@ -1,7 +1,5 @@
 import { useState } from 'react';
-import type { DailyProgressPoint, Goal } from '../types';
-import { formatNumberCompact } from '../utils/dates';
-import { calculateGoalProjection, CATEGORY_LABELS } from '../utils/routineEngine';
+import type { DailyProgressPoint } from '../types';
 
 interface ProgressRingProps {
   percent: number;
@@ -22,6 +20,7 @@ export function ProgressRing({
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (clamped / 100) * circumference;
+  const isCompact = size <= 96;
 
   return (
     <div
@@ -56,12 +55,20 @@ export function ProgressRing({
           className="transition-[stroke-dashoffset] duration-300 ease-out"
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-        <span className="font-mono-num font-bold text-2xl text-primary leading-none">
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-1.5">
+        <span
+          className={`font-mono-num font-bold text-primary leading-none ${
+            isCompact ? 'text-base' : 'text-2xl'
+          }`}
+        >
           {label ?? `${clamped}%`}
         </span>
         {sublabel && (
-          <span className="text-[11px] text-secondary mt-1 leading-tight">
+          <span
+            className={`font-mono-num text-secondary leading-tight ${
+              isCompact ? 'text-[10px] mt-0.5' : 'text-[11px] mt-1'
+            }`}
+          >
             {sublabel}
           </span>
         )}
@@ -94,7 +101,7 @@ export function DailyRhythmBarChart({ points }: DailyRhythmBarChartProps) {
             </p>
           </div>
           <span className="text-xs text-secondary tabular-nums whitespace-nowrap shrink-0">
-            {activePoint.completedTasks}/{activePoint.totalTasks} tarefas
+            {activePoint.completedTasks}/{activePoint.totalTasks} metas
           </span>
         </div>
       )}
@@ -147,89 +154,6 @@ export function DailyRhythmBarChart({ points }: DailyRhythmBarChartProps) {
           );
         })}
       </div>
-    </div>
-  );
-}
-
-interface GoalRemainingBarsProps {
-  goals: Goal[];
-  todayKey: string;
-}
-
-export function GoalRemainingBars({ goals, todayKey }: GoalRemainingBarsProps) {
-  if (goals.length === 0) {
-    return (
-      <p className="text-sm text-secondary py-6 text-center">
-        Cadastre sua primeira meta para visualizar o comparativo de evolução.
-      </p>
-    );
-  }
-
-  return (
-    <div className="divide-y divide-[var(--border-subtle)] min-w-0">
-      {goals.map((goal) => {
-        const proj = calculateGoalProjection(goal, todayKey);
-        const paceText =
-          proj.paceStatus === 'completed'
-            ? 'Concluída'
-            : proj.paceStatus === 'ahead'
-              ? 'Adiantada'
-              : proj.paceStatus === 'on_track'
-                ? 'No ritmo'
-                : proj.paceStatus === 'overdue'
-                  ? 'Prazo vencido'
-                  : 'Pedindo reforço';
-
-        return (
-          <div key={goal.id} className="py-3.5 first:pt-0 last:pb-0 min-w-0">
-            <div className="flex items-baseline justify-between gap-2 min-w-0">
-              <p className="text-sm font-medium text-primary truncate min-w-0">
-                {goal.title}
-              </p>
-              <span className="font-mono-num text-sm font-semibold text-accent shrink-0">
-                {proj.percent}%
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary mt-1">
-              <span>{CATEGORY_LABELS[goal.category]}</span>
-              <span aria-hidden="true">·</span>
-              <span className="tabular-nums">
-                {proj.remaining > 0
-                  ? `Faltam ${formatNumberCompact(proj.remaining)} ${goal.unit}`
-                  : 'Alvo alcançado'}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span
-                className={
-                  proj.paceStatus === 'overdue'
-                    ? 'text-danger'
-                    : proj.paceStatus === 'needs_focus'
-                      ? 'text-warning'
-                      : 'text-accent-secondary'
-                }
-              >
-                {paceText}
-              </span>
-            </div>
-
-            <div className="w-full h-2.5 rounded-full bg-muted overflow-hidden mt-2.5 flex">
-              <div
-                className="h-full rounded-full transition-all duration-300"
-                style={{
-                  width: `${proj.percent}%`,
-                  backgroundColor:
-                    proj.paceStatus === 'overdue'
-                      ? 'var(--danger)'
-                      : proj.paceStatus === 'needs_focus'
-                        ? 'var(--warning)'
-                        : 'var(--accent-primary)',
-                }}
-              />
-            </div>
-          </div>
-        );
-      })}
     </div>
   );
 }

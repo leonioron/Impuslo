@@ -4,7 +4,7 @@ import { Share } from '@capacitor/share';
 import type { ImpulsoData } from '../types';
 import { APP_VERSION } from '../data/seed';
 import { formatNumberCompact, toLocalDateKey } from '../utils/dates';
-import { calculateGoalProjection, CATEGORY_LABELS } from '../utils/routineEngine';
+import { CATEGORY_LABELS, getLastCompletedDate } from '../utils/routineEngine';
 
 function csvEscape(value: string | number): string {
   const str = String(value ?? '');
@@ -24,39 +24,31 @@ export function serializeBackupJson(data: ImpulsoData): string {
 }
 
 export function buildGoalsCsvReport(data: ImpulsoData): string {
-  const today = toLocalDateKey();
   const header = [
     'Meta',
     'Categoria',
-    'Status',
-    'Progresso Atual',
-    'Alvo',
-    'Quanto Falta',
+    'Meta Diaria',
     'Unidade',
-    'Percentual (%)',
-    'Prazo',
-    'Dias Restantes',
-    'Cota Diaria Sugerida',
+    'Dias Concluidos',
+    'Ultima Conclusao',
+    'Datas Concluidas',
   ].join(',');
 
   const rows = data.goals.map((goal) => {
-    const proj = calculateGoalProjection(goal, today);
+    const lastDate = getLastCompletedDate(goal) ?? '-';
+    const sortedDates = [...goal.completedDates].sort().join(' | ');
     return [
       csvEscape(goal.title),
       csvEscape(CATEGORY_LABELS[goal.category]),
-      csvEscape(goal.status),
-      csvEscape(formatNumberCompact(goal.currentValue)),
       csvEscape(formatNumberCompact(goal.targetValue)),
-      csvEscape(formatNumberCompact(proj.remaining)),
       csvEscape(goal.unit),
-      csvEscape(proj.percent),
-      csvEscape(goal.deadline),
-      csvEscape(proj.daysLeft),
-      csvEscape(formatNumberCompact(proj.suggestedDailyQuota)),
+      csvEscape(goal.completedDates.length),
+      csvEscape(lastDate),
+      csvEscape(sortedDates),
     ].join(',');
   });
 
-  const logsHeader = '\n\nData,Atividade,Quantidade,Unidade';
+  const logsHeader = '\n\nData,Meta,Quantidade,Unidade';
   const logRows = data.checkIns.map((log) =>
     [
       csvEscape(log.date),
@@ -155,7 +147,6 @@ export function mergeImpulsoData(current: ImpulsoData, incoming: ImpulsoData): I
   return {
     version: APP_VERSION,
     goals: mergeById(current.goals, incoming.goals),
-    routineTasks: mergeById(current.routineTasks, incoming.routineTasks),
     checkIns: mergeById(current.checkIns, incoming.checkIns),
     reminders: mergeById(current.reminders, incoming.reminders),
     settings: {

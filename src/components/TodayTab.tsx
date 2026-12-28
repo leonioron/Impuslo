@@ -1,19 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import {
-  BellRing,
-  Check,
-  Flame,
-  Minus,
-  Pencil,
-  Plus,
-  RotateCcw,
-} from 'lucide-react';
-import type {
-  AppSettings,
-  CheckInLog,
-  Goal,
-  RoutineTask,
-} from '../types';
+import { Check, Minus, Plus, RotateCcw } from 'lucide-react';
+import type { CheckInLog, Goal } from '../types';
 import {
   formatNumberCompact,
   formatShortDateBR,
@@ -23,45 +10,34 @@ import {
   WEEKDAY_LABELS,
 } from '../utils/dates';
 import {
-  calculateCurrentStreak,
-  calculateGoalProjection,
-  getCompletedAmountForTaskOnDate,
-  getTasksForDate,
-  PERIOD_LABELS,
+  CATEGORY_LABELS,
+  getCompletedAmountForGoalOnDate,
+  getGoalsForDate,
+  isGoalCompletedOnDate,
 } from '../utils/routineEngine';
-import { getDailyMotivationalHeadline } from '../data/motivationalMessages';
 import { ProgressRing } from './Charts';
 import { Pagination } from './Pagination';
 
 interface TodayTabProps {
   goals: Goal[];
-  routineTasks: RoutineTask[];
   checkIns: CheckInLog[];
-  settings: AppSettings;
   selectedDate: string;
   onSelectDate: (dateKey: string) => void;
-  onLogTaskAmount: (task: RoutineTask, delta: number, dateKey: string) => void;
-  onOpenNewTask: () => void;
-  onOpenEditTask: (task: RoutineTask) => void;
-  onTriggerQuickBoostNotification: () => void;
+  onLogGoalAmount: (goal: Goal, delta: number, dateKey: string) => void;
+  onOpenNewGoal: () => void;
 }
 
 const PAGE_SIZE = 5;
 
 export function TodayTab({
   goals,
-  routineTasks,
   checkIns,
-  settings,
   selectedDate,
   onSelectDate,
-  onLogTaskAmount,
-  onOpenNewTask,
-  onOpenEditTask,
-  onTriggerQuickBoostNotification,
+  onLogGoalAmount,
+  onOpenNewGoal,
 }: TodayTabProps) {
   const todayKey = toLocalDateKey();
-  const [periodFilter, setPeriodFilter] = useState<'all' | 'morning' | 'afternoon' | 'evening'>('all');
   const [page, setPage] = useState(1);
   const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({});
   const listTopRef = useRef<HTMLDivElement>(null);
@@ -69,60 +45,27 @@ export function TodayTab({
   const last7Days = useMemo(() => getLastNDays(7, todayKey), [todayKey]);
 
   const scheduledForDay = useMemo(
-    () => getTasksForDate(routineTasks, goals, selectedDate),
-    [routineTasks, goals, selectedDate]
+    () => getGoalsForDate(goals, selectedDate),
+    [goals, selectedDate]
   );
 
-  const filteredTasks = useMemo(() => {
-    if (periodFilter === 'all') return scheduledForDay;
-    return scheduledForDay.filter((t) => t.period === periodFilter);
-  }, [scheduledForDay, periodFilter]);
-
-  const completedTasksCount = useMemo(() => {
-    return scheduledForDay.filter((task) => {
-      const done = getCompletedAmountForTaskOnDate(checkIns, task.id, selectedDate);
-      return done >= task.dailyAmount;
-    }).length;
+  const completedGoalsCount = useMemo(() => {
+    return scheduledForDay.filter((goal) =>
+      isGoalCompletedOnDate(goal, checkIns, selectedDate)
+    ).length;
   }, [scheduledForDay, checkIns, selectedDate]);
 
   const dayCompletionRate =
     scheduledForDay.length > 0
-      ? Math.round((completedTasksCount / scheduledForDay.length) * 100)
+      ? Math.round((completedGoalsCount / scheduledForDay.length) * 100)
       : 0;
 
-  const streak = useMemo(
-    () => calculateCurrentStreak(checkIns, todayKey),
-    [checkIns, todayKey]
-  );
-
-  const motivational = useMemo(
-    () =>
-      getDailyMotivationalHeadline(
-        settings.tone,
-        dayCompletionRate,
-        streak,
-        settings.userName
-      ),
-    [settings.tone, dayCompletionRate, streak, settings.userName]
-  );
-
-  const totalPages = Math.max(1, Math.ceil(filteredTasks.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(scheduledForDay.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const paginatedTasks = filteredTasks.slice(
+  const paginatedGoals = scheduledForDay.slice(
     (safePage - 1) * PAGE_SIZE,
     safePage * PAGE_SIZE
   );
-
-  const goalById = useMemo(() => {
-    const map = new Map<string, Goal>();
-    for (const g of goals) map.set(g.id, g);
-    return map;
-  }, [goals]);
-
-  const handleFilterChange = (next: 'all' | 'morning' | 'afternoon' | 'evening') => {
-    setPeriodFilter(next);
-    setPage(1);
-  };
 
   const handleDateClick = (dateKey: string) => {
     onSelectDate(dateKey);
@@ -131,273 +74,193 @@ export function TodayTab({
 
   return (
     <section className="pt-8 space-y-6 min-w-0">
-      {/* Hero / Pulso Motivacional do Dia */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
-        <div className="lg:col-span-7 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 min-w-0">
-          <div className="flex-1 min-w-0 space-y-2">
-            <div className="flex items-center gap-2 text-xs text-secondary">
-              <span>{selectedDate === todayKey ? 'Hoje' : formatShortDateBR(selectedDate)}</span>
-              <span aria-hidden="true">·</span>
-              <span className="inline-flex items-center gap-1 tabular-nums text-accent-secondary font-medium">
-                <Flame className="w-3.5 h-3.5 shrink-0" />
-                {streak} {streak === 1 ? 'dia seguido' : 'dias seguidos'}
-              </span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-primary leading-snug">
-              {motivational.title}
-            </h1>
-            <p className="text-sm text-secondary leading-relaxed">
-              {motivational.subtitle}
-            </p>
-            <div className="pt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onTriggerQuickBoostNotification}
-                aria-label="Receber lembrete motivacional agora"
-                title="Enviar incentivo agora"
-                className="min-h-[44px] px-3.5 rounded-xl bg-accent-soft text-accent font-medium text-xs inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-opacity hover:opacity-90"
-              >
-                <BellRing className="w-4 h-4 shrink-0" />
-                <span>Incentivo</span>
-              </button>
-              <button
-                type="button"
-                onClick={onOpenNewTask}
-                aria-label="Nova tarefa de rotina"
-                title="Nova tarefa diária"
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-accent flex items-center justify-center shrink-0 transition-colors"
-              >
-                <Plus className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          <ProgressRing
-            percent={dayCompletionRate}
-            size={116}
-            strokeWidth={10}
-            sublabel={`${completedTasksCount}/${scheduledForDay.length} hoje`}
-          />
+      {/* 1º Card: Calendário rápido */}
+      <div className="bg-surface border border-subtle rounded-2xl p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <h1 className="text-sm font-semibold text-primary">
+            Calendário rápido
+          </h1>
+          {selectedDate !== todayKey && (
+            <button
+              type="button"
+              onClick={() => handleDateClick(todayKey)}
+              aria-label="Voltar para hoje"
+              className="min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center text-accent rounded-xl shrink-0"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        {/* Seletor Horizontal dos 7 Dias */}
-        <div className="lg:col-span-5 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4 min-w-0">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <h2 className="text-sm font-semibold text-primary">Calendário rápido</h2>
-            {selectedDate !== todayKey && (
+        <div className="grid grid-cols-7 gap-1.5 min-w-0">
+          {last7Days.map((dayKey) => {
+            const isSelected = dayKey === selectedDate;
+            const isToday = dayKey === todayKey;
+            const dayGoals = getGoalsForDate(goals, dayKey);
+            const doneCount = dayGoals.filter((g) =>
+              isGoalCompletedOnDate(g, checkIns, dayKey)
+            ).length;
+            const allDone = dayGoals.length > 0 && doneCount === dayGoals.length;
+
+            return (
               <button
+                key={dayKey}
                 type="button"
-                onClick={() => handleDateClick(todayKey)}
-                aria-label="Voltar para hoje"
-                className="min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center text-accent rounded-xl"
+                onClick={() => handleDateClick(dayKey)}
+                aria-label={`Dia ${formatShortDateBR(dayKey)}`}
+                className={`min-h-[56px] rounded-xl flex flex-col items-center justify-center gap-1 transition-colors min-w-0 ${
+                  isSelected
+                    ? 'bg-accent font-semibold'
+                    : 'bg-surface-elevated text-primary border border-subtle hover:border-strong'
+                }`}
               >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-
-          <div className="grid grid-cols-7 gap-1.5 min-w-0">
-            {last7Days.map((dayKey) => {
-              const isSelected = dayKey === selectedDate;
-              const isToday = dayKey === todayKey;
-              const dayTasks = getTasksForDate(routineTasks, goals, dayKey);
-              const doneCount = dayTasks.filter(
-                (t) => getCompletedAmountForTaskOnDate(checkIns, t.id, dayKey) >= t.dailyAmount
-              ).length;
-              const allDone = dayTasks.length > 0 && doneCount === dayTasks.length;
-
-              return (
-                <button
-                  key={dayKey}
-                  type="button"
-                  onClick={() => handleDateClick(dayKey)}
-                  aria-label={`Dia ${formatShortDateBR(dayKey)}`}
-                  className={`min-h-[56px] rounded-xl flex flex-col items-center justify-center gap-1 transition-colors min-w-0 ${
-                    isSelected
-                      ? 'bg-accent font-semibold'
-                      : 'bg-surface-elevated text-primary border border-subtle hover:border-strong'
+                <span
+                  className={`text-[10px] ${
+                    isSelected ? 'opacity-85' : 'text-secondary'
                   }`}
                 >
-                  <span
-                    className={`text-[10px] ${
-                      isSelected ? 'opacity-85' : 'text-secondary'
-                    }`}
-                  >
-                    {WEEKDAY_LABELS[getWeekdayIndex(dayKey)].slice(0, 3)}
-                  </span>
-                  <span className="font-mono-num text-sm leading-none">
-                    {dayKey.slice(8, 10)}
-                  </span>
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      allDone
-                        ? isSelected
-                          ? 'bg-current'
-                          : 'bg-[var(--accent-primary)]'
-                        : isToday
-                          ? 'bg-[var(--warning)]'
-                          : 'bg-transparent'
-                    }`}
-                    aria-hidden="true"
-                  />
-                </button>
-              );
-            })}
-          </div>
+                  {WEEKDAY_LABELS[getWeekdayIndex(dayKey)].slice(0, 3)}
+                </span>
+                <span className="font-mono-num text-sm leading-none">
+                  {dayKey.slice(8, 10)}
+                </span>
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    allDone
+                      ? isSelected
+                        ? 'bg-current'
+                        : 'bg-[var(--accent-primary)]'
+                      : isToday
+                        ? 'bg-[var(--warning)]'
+                        : 'bg-transparent'
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Lista de Rotina Diária (paginada em 5 itens) */}
+      {/* 2º Card: Rotina do dia com barra de progresso circular no canto superior direito */}
       <div
         ref={listTopRef}
         className="scroll-mt-24 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 min-w-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4 min-w-0">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-primary">
-              Rotina do dia
-            </h2>
-            <p className="text-xs text-secondary mt-0.5 tabular-nums">
-              {filteredTasks.length} {filteredTasks.length === 1 ? 'bloco programado' : 'blocos programados'}
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-4 mb-5 min-w-0">
+          <h2 className="text-base font-semibold text-primary min-w-0">
+            Rotina do dia
+          </h2>
 
-          <div
-            role="tablist"
-            aria-label="Filtrar por período"
-            className="flex items-center gap-1 p-1 rounded-xl bg-muted min-w-0 overflow-x-auto no-scrollbar max-w-full"
-          >
-            {(
-              [
-                { id: 'all', label: 'Todos' },
-                { id: 'morning', label: 'Manhã' },
-                { id: 'afternoon', label: 'Tarde' },
-                { id: 'evening', label: 'Noite' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={periodFilter === opt.id}
-                onClick={() => handleFilterChange(opt.id)}
-                className={`min-h-[36px] px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  periodFilter === opt.id
-                    ? 'bg-surface text-primary shadow-sm'
-                    : 'text-secondary hover:text-primary'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <ProgressRing
+            percent={dayCompletionRate}
+            size={84}
+            strokeWidth={7}
+            sublabel={`${completedGoalsCount}/${scheduledForDay.length}`}
+          />
         </div>
 
-        {paginatedTasks.length === 0 ? (
+        {paginatedGoals.length === 0 ? (
           <div className="py-10 text-center space-y-3">
             <p className="text-sm text-secondary">
-              Nenhuma tarefa de rotina programada para este filtro.
+              Nenhuma meta programada para este dia.
             </p>
             <button
               type="button"
-              onClick={onOpenNewTask}
+              onClick={onOpenNewGoal}
               className="min-h-[44px] px-4 rounded-xl bg-accent font-medium text-sm inline-flex items-center gap-2 whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>Criar bloco</span>
+              <span>Criar meta</span>
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-[var(--border-subtle)] min-w-0">
-            {paginatedTasks.map((task) => {
-              const doneToday = getCompletedAmountForTaskOnDate(
+          <div className="space-y-3 min-w-0">
+            {paginatedGoals.map((goal) => {
+              const doneOnDate = getCompletedAmountForGoalOnDate(
                 checkIns,
-                task.id,
+                goal.id,
                 selectedDate
               );
-              const isComplete = doneToday >= task.dailyAmount;
+              const isComplete = isGoalCompletedOnDate(
+                goal,
+                checkIns,
+                selectedDate
+              );
+              const displayedDone =
+                isComplete && doneOnDate < goal.targetValue
+                  ? goal.targetValue
+                  : doneOnDate;
               const pct = Math.min(
                 100,
-                Math.round((doneToday / Math.max(0.1, task.dailyAmount)) * 100)
+                Math.round(
+                  (displayedDone / Math.max(0.1, goal.targetValue)) * 100
+                )
               );
-              const linkedGoal = task.goalId ? goalById.get(task.goalId) : undefined;
-              const goalProj = linkedGoal
-                ? calculateGoalProjection(linkedGoal, todayKey)
-                : null;
-              const stepSize = task.dailyAmount >= 20 ? Math.round(task.dailyAmount / 4) : 1;
-              const draftVal = customDrafts[task.id] ?? String(doneToday);
+              const stepSize =
+                goal.targetValue >= 20 ? Math.round(goal.targetValue / 4) : 1;
+              const draftVal = customDrafts[goal.id] ?? String(displayedDone);
 
               return (
                 <div
-                  key={task.id}
-                  className="py-4 first:pt-1 last:pb-1 space-y-3 min-w-0"
+                  key={goal.id}
+                  className="rounded-xl bg-surface-elevated border border-subtle p-4 space-y-3 min-w-0"
                 >
                   <div className="flex items-start justify-between gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={() =>
-                        onLogTaskAmount(
-                          task,
-                          isComplete ? -doneToday : task.dailyAmount - doneToday,
+                        onLogGoalAmount(
+                          goal,
+                          isComplete
+                            ? -displayedDone
+                            : goal.targetValue - displayedDone,
                           selectedDate
                         )
                       }
                       aria-label={
                         isComplete
-                          ? `Desmarcar ${task.title}`
-                          : `Concluir ${task.title}`
+                          ? `Desmarcar ${goal.title}`
+                          : `Concluir ${goal.title}`
                       }
                       className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
                         isComplete
                           ? 'bg-accent border-accent'
-                          : 'bg-surface-elevated border-strong text-secondary hover:border-accent'
+                          : 'bg-surface border-strong text-secondary hover:border-accent'
                       }`}
                     >
-                      <Check className={`w-5 h-5 ${isComplete ? 'opacity-100' : 'opacity-35'}`} />
+                      <Check
+                        className={`w-5 h-5 ${
+                          isComplete ? 'opacity-100' : 'opacity-35'
+                        }`}
+                      />
                     </button>
 
                     <div className="flex-1 min-w-0">
                       <p
                         className={`text-sm font-semibold leading-snug ${
-                          isComplete ? 'text-secondary line-through' : 'text-primary'
+                          isComplete
+                            ? 'text-secondary line-through'
+                            : 'text-primary'
                         }`}
                       >
-                        {task.title}
+                        {goal.title}
                       </p>
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary mt-1">
-                        <span>{PERIOD_LABELS[task.period]}</span>
+                        <span>{CATEGORY_LABELS[goal.category]}</span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono-num">
-                          {formatNumberCompact(doneToday)}/{formatNumberCompact(task.dailyAmount)}{' '}
-                          {task.unit}
+                          {formatNumberCompact(displayedDone)}/
+                          {formatNumberCompact(goal.targetValue)} {goal.unit}
                         </span>
-                        {goalProj && linkedGoal && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-accent-secondary tabular-nums">
-                              {goalProj.remaining > 0
-                                ? `Faltam ${formatNumberCompact(goalProj.remaining)} ${linkedGoal.unit}`
-                                : 'Meta concluída'}
-                            </span>
-                          </>
-                        )}
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onOpenEditTask(task)}
-                      aria-label={`Editar ${task.title}`}
-                      className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-secondary hover:text-primary hover:bg-surface-elevated shrink-0"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
                   </div>
 
-                  {/* Barra de progresso + Stepper responsivo sem overflow horizontal */}
+                  {/* Barra de progresso + Stepper responsivo */}
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3 pl-0 sm:pl-14 min-w-0">
                     <div className="flex-1 min-w-0">
-                      <div className="w-full h-2 rounded-full bg-muted overflow-hidden">
+                      <div className="w-full h-2 rounded-full bg-surface overflow-hidden">
                         <div
                           className="h-full rounded-full transition-all duration-200"
                           style={{
@@ -412,19 +275,19 @@ export function TodayTab({
                       <button
                         type="button"
                         onClick={() => {
-                          const dec = Math.min(doneToday, stepSize);
+                          const dec = Math.min(displayedDone, stepSize);
                           if (dec > 0) {
-                            onLogTaskAmount(task, -dec, selectedDate);
+                            onLogGoalAmount(goal, -dec, selectedDate);
                             setCustomDrafts((prev) => {
                               const copy = { ...prev };
-                              delete copy[task.id];
+                              delete copy[goal.id];
                               return copy;
                             });
                           }
                         }}
-                        disabled={doneToday <= 0}
-                        aria-label={`Diminuir ${task.title}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl bg-surface-elevated border border-subtle flex items-center justify-center text-primary disabled:opacity-35 shrink-0"
+                        disabled={displayedDone <= 0}
+                        aria-label={`Diminuir ${goal.title}`}
+                        className="min-h-[44px] min-w-[44px] rounded-xl bg-surface border border-subtle flex items-center justify-center text-primary disabled:opacity-35 shrink-0"
                       >
                         <Minus className="w-4 h-4" />
                       </button>
@@ -433,42 +296,44 @@ export function TodayTab({
                         type="number"
                         inputMode="decimal"
                         min={0}
-                        aria-label={`Quantidade feita de ${task.title}`}
+                        aria-label={`Quantidade feita de ${goal.title}`}
                         value={draftVal}
                         onChange={(e) =>
                           setCustomDrafts((prev) => ({
                             ...prev,
-                            [task.id]: e.target.value,
+                            [goal.id]: e.target.value,
                           }))
                         }
                         onBlur={() => {
                           const parsed = Number(draftVal.replace(',', '.'));
                           if (Number.isFinite(parsed) && parsed >= 0) {
-                            const delta = Number((parsed - doneToday).toFixed(2));
+                            const delta = Number(
+                              (parsed - displayedDone).toFixed(2)
+                            );
                             if (delta !== 0) {
-                              onLogTaskAmount(task, delta, selectedDate);
+                              onLogGoalAmount(goal, delta, selectedDate);
                             }
                           }
                           setCustomDrafts((prev) => {
                             const copy = { ...prev };
-                            delete copy[task.id];
+                            delete copy[goal.id];
                             return copy;
                           });
                         }}
-                        className="flex-1 min-w-0 w-0 min-h-[44px] px-2 text-center font-mono-num text-sm rounded-xl bg-surface-elevated border border-subtle text-primary focus:outline-none focus:border-accent"
+                        className="flex-1 min-w-0 w-0 min-h-[44px] px-2 text-center font-mono-num text-sm rounded-xl bg-surface border border-subtle text-primary focus:outline-none focus:border-accent"
                       />
 
                       <button
                         type="button"
                         onClick={() => {
-                          onLogTaskAmount(task, stepSize, selectedDate);
+                          onLogGoalAmount(goal, stepSize, selectedDate);
                           setCustomDrafts((prev) => {
                             const copy = { ...prev };
-                            delete copy[task.id];
+                            delete copy[goal.id];
                             return copy;
                           });
                         }}
-                        aria-label={`Aumentar ${task.title}`}
+                        aria-label={`Aumentar ${goal.title}`}
                         className="min-h-[44px] min-w-[44px] rounded-xl bg-accent flex items-center justify-center shrink-0"
                       >
                         <Plus className="w-4 h-4" />
@@ -483,7 +348,7 @@ export function TodayTab({
 
         <Pagination
           currentPage={safePage}
-          totalItems={filteredTasks.length}
+          totalItems={scheduledForDay.length}
           pageSize={PAGE_SIZE}
           onPageChange={setPage}
           scrollTargetRef={listTopRef}

@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import type { Goal, MotivationTone, ReminderSchedule } from '../types';
+import type { CheckInLog, Goal, MotivationTone, ReminderSchedule } from '../types';
 import { buildPersonalizedNotificationMessage } from '../data/motivationalMessages';
 
 export type NotificationPermissionState = 'granted' | 'denied' | 'default' | 'unsupported';
@@ -101,6 +101,7 @@ export async function syncNativeReminders(
   reminders: ReminderSchedule[],
   tone: MotivationTone,
   goals: Goal[],
+  checkIns: CheckInLog[],
   pendingTodayCount: number
 ): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
@@ -136,6 +137,7 @@ export async function syncNativeReminders(
       const msg = buildPersonalizedNotificationMessage(
         tone,
         goals,
+        checkIns,
         pendingTodayCount,
         reminder.goalId
       );

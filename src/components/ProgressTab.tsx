@@ -1,60 +1,36 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Award, Flame, TrendingUp } from 'lucide-react';
-import type { CheckInLog, Goal, RoutineTask } from '../types';
-import {
-  formatFullDateBR,
-  formatNumberCompact,
-  toLocalDateKey,
-} from '../utils/dates';
+import type { CheckInLog, Goal } from '../types';
+import { toLocalDateKey } from '../utils/dates';
 import {
   calculateCurrentStreak,
   calculateDailySeries,
-  calculateOverallGoalProgress,
+  calculateTodaySummary,
 } from '../utils/routineEngine';
-import {
-  DailyRhythmBarChart,
-  GoalRemainingBars,
-  ProgressRing,
-} from './Charts';
-import { Pagination } from './Pagination';
+import { DailyRhythmBarChart, ProgressRing } from './Charts';
 
 interface ProgressTabProps {
   goals: Goal[];
-  routineTasks: RoutineTask[];
   checkIns: CheckInLog[];
 }
 
-const PAGE_SIZE = 5;
-
-export function ProgressTab({
-  goals,
-  routineTasks,
-  checkIns,
-}: ProgressTabProps) {
+export function ProgressTab({ goals, checkIns }: ProgressTabProps) {
   const todayKey = toLocalDateKey();
   const [windowDays, setWindowDays] = useState<7 | 14>(7);
-  const [goalsPage, setGoalsPage] = useState(1);
-  const [logsPage, setLogsPage] = useState(1);
 
-  const goalsListRef = useRef<HTMLDivElement>(null);
-  const logsListRef = useRef<HTMLDivElement>(null);
+  const summary = useMemo(
+    () => calculateTodaySummary(goals, checkIns, todayKey),
+    [goals, checkIns, todayKey]
+  );
 
-  const overall = useMemo(() => calculateOverallGoalProgress(goals), [goals]);
   const streak = useMemo(
-    () => calculateCurrentStreak(checkIns, todayKey),
-    [checkIns, todayKey]
+    () => calculateCurrentStreak(goals, checkIns, todayKey),
+    [goals, checkIns, todayKey]
   );
 
   const series = useMemo(
-    () =>
-      calculateDailySeries(
-        windowDays,
-        routineTasks,
-        goals,
-        checkIns,
-        todayKey
-      ),
-    [windowDays, routineTasks, goals, checkIns, todayKey]
+    () => calculateDailySeries(windowDays, goals, checkIns, todayKey),
+    [windowDays, goals, checkIns, todayKey]
   );
 
   const avgConsistency = useMemo(() => {
@@ -63,37 +39,21 @@ export function ProgressTab({
     return Math.round(sum / series.length);
   }, [series]);
 
-  const sortedLogs = useMemo(() => {
-    return [...checkIns]
-      .filter((log) => log.amount > 0)
-      .sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-  }, [checkIns]);
-
-  const goalsTotalPages = Math.max(1, Math.ceil(goals.length / PAGE_SIZE));
-  const safeGoalsPage = Math.min(goalsPage, goalsTotalPages);
-  const paginatedGoals = goals.slice(
-    (safeGoalsPage - 1) * PAGE_SIZE,
-    safeGoalsPage * PAGE_SIZE
-  );
-
-  const logsTotalPages = Math.max(1, Math.ceil(sortedLogs.length / PAGE_SIZE));
-  const safeLogsPage = Math.min(logsPage, logsTotalPages);
-  const paginatedLogs = sortedLogs.slice(
-    (safeLogsPage - 1) * PAGE_SIZE,
-    safeLogsPage * PAGE_SIZE
-  );
-
   return (
     <section className="pt-8 space-y-6 min-w-0">
-      {/* Resumo Motivacional Global */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
+        {/* Resumo de Evolução */}
         <div className="lg:col-span-5 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 flex items-center justify-between gap-5 min-w-0">
           <div className="space-y-2 min-w-0">
             <h1 className="text-xl font-bold text-primary">Sua evolução</h1>
             <p className="text-sm text-secondary leading-relaxed">
-              {overall.remainingPercent > 0
-                ? `Falta ${overall.remainingPercent}% na média geral para concluir todas as suas metas.`
-                : 'Todas as metas cadastradas foram alcançadas!'}
+              {summary.totalForDay === 0
+                ? 'Cadastre metas diárias para acompanhar sua constância.'
+                : summary.pendingForDay > 0
+                  ? `Faltam ${summary.pendingForDay} ${
+                      summary.pendingForDay === 1 ? 'meta' : 'metas'
+                    } para fechar 100% hoje.`
+                  : 'Todas as metas programadas para hoje foram concluídas!'}
             </p>
             <div className="pt-2 grid grid-cols-2 gap-3 min-w-0">
               <div className="min-w-0">
@@ -108,20 +68,20 @@ export function ProgressTab({
               <div className="min-w-0">
                 <span className="text-xs text-muted flex items-center gap-1">
                   <Award className="w-3.5 h-3.5 text-accent-secondary shrink-0" />
-                  Concluídas
+                  Concluídas hoje
                 </span>
                 <p className="font-mono-num text-lg font-bold text-primary mt-0.5">
-                  {overall.completedCount}/{goals.length}
+                  {summary.completedForDay}/{summary.totalForDay}
                 </p>
               </div>
             </div>
           </div>
 
           <ProgressRing
-            percent={overall.averagePercent}
+            percent={summary.percent}
             size={120}
             strokeWidth={10}
-            sublabel="média geral"
+            sublabel="hoje"
           />
         </div>
 
@@ -163,83 +123,6 @@ export function ProgressTab({
           </div>
 
           <DailyRhythmBarChart points={series} />
-        </div>
-      </div>
-
-      {/* Comparativo: Progresso vs. Quanto Falta por Meta */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
-        <div
-          ref={goalsListRef}
-          className="lg:col-span-7 scroll-mt-24 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 min-w-0"
-        >
-          <div className="mb-4 min-w-0">
-            <h2 className="text-base font-semibold text-primary">
-              Quanto falta por meta
-            </h2>
-            <p className="text-xs text-secondary mt-0.5">
-              Compare o realizado com o restante necessário dentro do prazo
-            </p>
-          </div>
-
-          <GoalRemainingBars goals={paginatedGoals} todayKey={todayKey} />
-
-          <Pagination
-            currentPage={safeGoalsPage}
-            totalItems={goals.length}
-            pageSize={PAGE_SIZE}
-            onPageChange={setGoalsPage}
-            scrollTargetRef={goalsListRef}
-          />
-        </div>
-
-        {/* Histórico de Avanços (paginado em 5 itens) */}
-        <div
-          ref={logsListRef}
-          className="lg:col-span-5 scroll-mt-24 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 min-w-0"
-        >
-          <div className="mb-4 min-w-0">
-            <h2 className="text-base font-semibold text-primary">
-              Marcos recentes
-            </h2>
-            <p className="text-xs text-secondary mt-0.5 tabular-nums">
-              {sortedLogs.length} {sortedLogs.length === 1 ? 'registro salvo' : 'registros salvos'}
-            </p>
-          </div>
-
-          {paginatedLogs.length === 0 ? (
-            <p className="text-sm text-secondary py-6 text-center">
-              Registre sua primeira tarefa concluída para iniciar o histórico.
-            </p>
-          ) : (
-            <div className="divide-y divide-[var(--border-subtle)] min-w-0">
-              {paginatedLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3 min-w-0"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-primary truncate">
-                      {log.title}
-                    </p>
-                    <p className="text-xs text-secondary mt-0.5">
-                      {formatFullDateBR(log.date)}
-                    </p>
-                  </div>
-                  <span className="font-mono-num text-sm font-semibold text-accent shrink-0">
-                    +{formatNumberCompact(log.amount)} {log.unit}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Pagination
-            currentPage={safeLogsPage}
-            totalItems={sortedLogs.length}
-            pageSize={PAGE_SIZE}
-            onPageChange={setLogsPage}
-            scrollTargetRef={logsListRef}
-          />
         </div>
       </div>
     </section>
