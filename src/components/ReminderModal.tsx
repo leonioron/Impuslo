@@ -69,13 +69,13 @@ export function ReminderModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="reminder-modal-title"
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe-top"
+      className="fixed inset-0 z-50 modal-backdrop backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe-top pb-safe-bottom"
     >
-      <div className="w-full max-w-full sm:max-w-md min-w-0 max-h-[calc(100dvh-var(--app-safe-top)-12px)] bg-surface border border-subtle rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-subtle min-w-0">
+      <div className="surface-card w-full max-w-full sm:max-w-md min-w-0 max-h-[calc(100dvh-var(--app-safe-top)-var(--app-safe-bottom)-12px)] rounded-b-none sm:rounded-[18px] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 divider-dotted-b min-w-0">
           <h2
             id="reminder-modal-title"
-            className="text-base font-bold text-primary truncate min-w-0"
+            className="text-base font-extrabold text-primary truncate min-w-0"
           >
             {initialReminder ? 'Editar lembrete' : 'Novo lembrete'}
           </h2>
@@ -83,7 +83,7 @@ export function ReminderModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar modal"
-            className="min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-secondary hover:text-primary shrink-0"
+            className="btn-secondary-pillow min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -94,26 +94,29 @@ export function ReminderModal({
           className="flex-1 overflow-y-auto p-5 space-y-4 min-w-0"
         >
           {error && (
-            <div className="p-3 rounded-xl bg-danger-soft text-danger text-xs font-medium">
+            <div
+              className="p-3 rounded-[12px] bg-danger-soft border text-danger text-xs font-bold"
+              style={{ borderColor: 'var(--danger)' }}
+            >
               {error}
             </div>
           )}
 
           <div className="grid grid-cols-12 gap-3 min-w-0">
             <div className="col-span-5 space-y-1.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
+              <label className="text-xs font-bold text-secondary block">
                 Horário
               </label>
               <input
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle font-mono-num text-sm text-primary focus:outline-none focus:border-accent"
+                className="input-field w-full min-w-0 min-h-[44px] px-3 font-mono-num text-sm font-bold"
               />
             </div>
 
             <div className="col-span-7 space-y-1.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
+              <label className="text-xs font-bold text-secondary block">
                 Rótulo
               </label>
               <input
@@ -121,19 +124,19 @@ export function ReminderModal({
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="Ex.: Foco da tarde"
-                className="w-full min-w-0 min-h-[44px] px-3.5 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
+                className="input-field w-full min-w-0 min-h-[44px] px-3.5 text-sm font-medium"
               />
             </div>
           </div>
 
           <div className="space-y-1.5 min-w-0">
-            <label className="text-xs font-medium text-secondary block">
+            <label className="text-xs font-bold text-secondary block">
               Meta em destaque (opcional)
             </label>
             <select
               value={goalId}
               onChange={(e) => setGoalId(e.target.value)}
-              className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
+              className="input-field w-full min-w-0 min-h-[44px] px-3 text-sm font-medium"
             >
               <option value="">Automático (próxima meta ativa)</option>
               {goals.map((g) => (
@@ -145,7 +148,7 @@ export function ReminderModal({
           </div>
 
           <div className="space-y-2 min-w-0">
-            <label className="text-xs font-medium text-secondary block">
+            <label className="text-xs font-bold text-secondary block">
               Dias do aviso
             </label>
             <div className="grid grid-cols-7 gap-1.5 min-w-0">
@@ -156,10 +159,8 @@ export function ReminderModal({
                     key={day}
                     type="button"
                     onClick={() => toggleDay(day)}
-                    className={`min-h-[44px] rounded-xl text-xs font-semibold transition-colors ${
-                      selected
-                        ? 'bg-accent'
-                        : 'bg-surface-elevated border border-subtle text-secondary'
+                    className={`min-h-[44px] text-xs font-bold transition-all ${
+                      selected ? 'chip-active' : 'chip-inactive'
                     }`}
                   >
                     {WEEKDAY_SHORT[day]}
@@ -169,17 +170,17 @@ export function ReminderModal({
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 pb-safe-bottom">
+          <div className="flex items-center justify-end gap-2.5 pt-3 divider-dotted">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-xl bg-surface-elevated border border-subtle text-sm text-secondary hover:text-primary"
+              className="btn-secondary-pillow min-h-[46px] px-4 text-sm font-bold"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="min-h-[44px] px-5 rounded-xl bg-accent font-semibold text-sm inline-flex items-center gap-2"
+              className="btn-primary-glossy min-h-[46px] px-5 font-bold text-sm inline-flex items-center gap-2"
             >
               <Check className="w-4 h-4" />
               <span>Salvar</span>

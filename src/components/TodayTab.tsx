@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, Minus, Plus, RotateCcw } from 'lucide-react';
 import type { CheckInLog, Goal } from '../types';
 import {
@@ -10,13 +10,15 @@ import {
   WEEKDAY_LABELS,
 } from '../utils/dates';
 import {
-  CATEGORY_LABELS,
   getCompletedAmountForGoalOnDate,
   getGoalsForDate,
   isGoalCompletedOnDate,
 } from '../utils/routineEngine';
-import { ProgressRing } from './Charts';
-import { Pagination } from './Pagination';
+import { CategoryBadge } from './CategoryBadge';
+import {
+  InfiniteScrollSentinel,
+  useInfiniteScroll,
+} from './InfiniteScrollLoader';
 
 interface TodayTabProps {
   goals: Goal[];
@@ -27,8 +29,6 @@ interface TodayTabProps {
   onOpenNewGoal: () => void;
 }
 
-const PAGE_SIZE = 5;
-
 export function TodayTab({
   goals,
   checkIns,
@@ -38,9 +38,7 @@ export function TodayTab({
   onOpenNewGoal,
 }: TodayTabProps) {
   const todayKey = toLocalDateKey();
-  const [page, setPage] = useState(1);
   const [customDrafts, setCustomDrafts] = useState<Record<string, string>>({});
-  const listTopRef = useRef<HTMLDivElement>(null);
 
   const last7Days = useMemo(() => getLastNDays(7, todayKey), [todayKey]);
 
@@ -60,34 +58,32 @@ export function TodayTab({
       ? Math.round((completedGoalsCount / scheduledForDay.length) * 100)
       : 0;
 
-  const totalPages = Math.max(1, Math.ceil(scheduledForDay.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paginatedGoals = scheduledForDay.slice(
-    (safePage - 1) * PAGE_SIZE,
-    safePage * PAGE_SIZE
+  const { visibleCount, hasMore, isLoadingMore, sentinelRef } = useInfiniteScroll(
+    scheduledForDay.length,
+    selectedDate
   );
 
-  const handleDateClick = (dateKey: string) => {
-    onSelectDate(dateKey);
-    setPage(1);
-  };
+  const visibleGoals = scheduledForDay.slice(0, visibleCount);
 
   return (
     <section className="pt-8 space-y-6 min-w-0">
       {/* 1º Card: Calendário rápido */}
-      <div className="bg-surface border border-subtle rounded-2xl p-5 sm:p-6 flex flex-col gap-4 min-w-0">
+      <div className="surface-card p-5 sm:p-6 flex flex-col gap-4 min-w-0">
         <div className="flex items-center justify-between gap-2 min-w-0">
-          <h1 className="text-sm font-semibold text-primary">
+          <h1 className="text-base font-extrabold text-primary">
             Calendário rápido
           </h1>
           {selectedDate !== todayKey && (
             <button
               type="button"
-              onClick={() => handleDateClick(todayKey)}
+              onClick={() => onSelectDate(todayKey)}
               aria-label="Voltar para hoje"
-              className="min-h-[44px] min-w-[44px] -my-2 flex items-center justify-center text-accent rounded-xl shrink-0"
+              className="btn-secondary-pillow min-h-[44px] min-w-[44px] -my-1 flex items-center justify-center shrink-0"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw
+                className="w-4 h-4"
+                style={{ color: 'var(--accent-secondary)' }}
+              />
             </button>
           )}
         </div>
@@ -106,34 +102,31 @@ export function TodayTab({
               <button
                 key={dayKey}
                 type="button"
-                onClick={() => handleDateClick(dayKey)}
+                onClick={() => onSelectDate(dayKey)}
                 aria-label={`Dia ${formatShortDateBR(dayKey)}`}
-                className={`min-h-[56px] rounded-xl flex flex-col items-center justify-center gap-1 transition-colors min-w-0 ${
-                  isSelected
-                    ? 'bg-accent font-semibold'
-                    : 'bg-surface-elevated text-primary border border-subtle hover:border-strong'
+                className={`min-h-[58px] flex flex-col items-center justify-center gap-1 transition-all min-w-0 ${
+                  isSelected ? 'chip-active' : 'chip-inactive'
                 }`}
               >
                 <span
-                  className={`text-[10px] ${
-                    isSelected ? 'opacity-85' : 'text-secondary'
+                  className={`text-[10px] font-bold ${
+                    isSelected ? 'text-accent-strong' : 'text-secondary'
                   }`}
                 >
                   {WEEKDAY_LABELS[getWeekdayIndex(dayKey)].slice(0, 3)}
                 </span>
-                <span className="font-mono-num text-sm leading-none">
+                <span className="font-mono-num text-sm font-bold leading-none">
                   {dayKey.slice(8, 10)}
                 </span>
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    allDone
-                      ? isSelected
-                        ? 'bg-current'
-                        : 'bg-[var(--accent-primary)]'
+                  className="w-2 h-2 rounded-full"
+                  style={{
+                    backgroundColor: allDone
+                      ? 'var(--cat-mint)'
                       : isToday
-                        ? 'bg-[var(--warning)]'
-                        : 'bg-transparent'
-                  }`}
+                        ? 'var(--accent-primary)'
+                        : 'transparent',
+                  }}
                   aria-hidden="true"
                 />
               </button>
@@ -142,41 +135,56 @@ export function TodayTab({
         </div>
       </div>
 
-      {/* 2º Card: Rotina do dia com barra de progresso circular no canto superior direito */}
-      <div
-        ref={listTopRef}
-        className="scroll-mt-24 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 min-w-0"
-      >
-        <div className="flex items-center justify-between gap-4 mb-5 min-w-0">
-          <h2 className="text-base font-semibold text-primary min-w-0">
-            Rotina do dia
-          </h2>
+      {/* 2º Card: Rotina do dia com barra de progresso horizontal no cabeçalho */}
+      <div className="surface-card p-5 sm:p-6 min-w-0">
+        <div className="space-y-3 pb-4 mb-4 divider-dotted-b min-w-0">
+          <div className="flex items-baseline justify-between gap-3 min-w-0">
+            <h2 className="text-lg font-extrabold text-primary min-w-0">
+              Rotina do dia
+            </h2>
+            <span className="font-mono-num text-xs font-bold text-secondary shrink-0">
+              {completedGoalsCount}/{scheduledForDay.length}
+            </span>
+          </div>
 
-          <ProgressRing
-            percent={dayCompletionRate}
-            size={84}
-            strokeWidth={7}
-            sublabel={`${completedGoalsCount}/${scheduledForDay.length}`}
-          />
+          <div
+            role="progressbar"
+            aria-label="Progresso da rotina do dia"
+            aria-valuenow={dayCompletionRate}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            className="w-full h-3.5 rounded-full surface-inset overflow-hidden p-[2px]"
+          >
+            <div
+              className="h-full rounded-full transition-all duration-300 ease-out"
+              style={{
+                width: `${dayCompletionRate}%`,
+                background:
+                  dayCompletionRate >= 100
+                    ? 'var(--progress-done-bg)'
+                    : 'var(--progress-active-bg)',
+              }}
+            />
+          </div>
         </div>
 
-        {paginatedGoals.length === 0 ? (
-          <div className="py-10 text-center space-y-3">
-            <p className="text-sm text-secondary">
+        {visibleGoals.length === 0 ? (
+          <div className="surface-inset py-10 px-4 text-center space-y-3">
+            <p className="text-sm font-medium text-primary">
               Nenhuma meta programada para este dia.
             </p>
             <button
               type="button"
               onClick={onOpenNewGoal}
-              className="min-h-[44px] px-4 rounded-xl bg-accent font-medium text-sm inline-flex items-center gap-2 whitespace-nowrap"
+              className="btn-primary-glossy min-h-[44px] px-5 font-bold text-sm inline-flex items-center gap-2 whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>Criar meta</span>
             </button>
           </div>
         ) : (
-          <div className="space-y-3 min-w-0">
-            {paginatedGoals.map((goal) => {
+          <div className="space-y-3.5 min-w-0">
+            {visibleGoals.map((goal) => {
               const doneOnDate = getCompletedAmountForGoalOnDate(
                 checkIns,
                 goal.id,
@@ -204,9 +212,9 @@ export function TodayTab({
               return (
                 <div
                   key={goal.id}
-                  className="rounded-xl bg-surface-elevated border border-subtle p-4 space-y-3 min-w-0"
+                  className="surface-subcard p-4 space-y-3 min-w-0"
                 >
-                  <div className="flex items-start justify-between gap-3 min-w-0">
+                  <div className="flex items-start gap-3 min-w-0">
                     <button
                       type="button"
                       onClick={() =>
@@ -223,22 +231,22 @@ export function TodayTab({
                           ? `Desmarcar ${goal.title}`
                           : `Concluir ${goal.title}`
                       }
-                      className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+                      className={`min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0 ${
                         isComplete
-                          ? 'bg-accent border-accent'
-                          : 'bg-surface border-strong text-secondary hover:border-accent'
+                          ? 'btn-primary-glossy'
+                          : 'btn-secondary-pillow'
                       }`}
                     >
                       <Check
                         className={`w-5 h-5 ${
-                          isComplete ? 'opacity-100' : 'opacity-35'
+                          isComplete ? 'opacity-100' : 'opacity-40'
                         }`}
                       />
                     </button>
 
                     <div className="flex-1 min-w-0">
                       <p
-                        className={`text-sm font-semibold leading-snug ${
+                        className={`text-sm font-bold leading-snug break-words ${
                           isComplete
                             ? 'text-secondary line-through'
                             : 'text-primary'
@@ -246,10 +254,10 @@ export function TodayTab({
                       >
                         {goal.title}
                       </p>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-secondary mt-1">
-                        <span>{CATEGORY_LABELS[goal.category]}</span>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-secondary mt-1.5">
+                        <CategoryBadge category={goal.category} />
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono-num">
+                        <span className="font-mono-num font-bold text-primary">
                           {formatNumberCompact(displayedDone)}/
                           {formatNumberCompact(goal.targetValue)} {goal.unit}
                         </span>
@@ -260,12 +268,14 @@ export function TodayTab({
                   {/* Barra de progresso + Stepper responsivo */}
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3 pl-0 sm:pl-14 min-w-0">
                     <div className="flex-1 min-w-0">
-                      <div className="w-full h-2 rounded-full bg-surface overflow-hidden">
+                      <div className="w-full h-3 rounded-full surface-inset overflow-hidden p-[2px]">
                         <div
                           className="h-full rounded-full transition-all duration-200"
                           style={{
                             width: `${pct}%`,
-                            backgroundColor: 'var(--accent-primary)',
+                            background: isComplete
+                              ? 'var(--progress-done-bg)'
+                              : 'var(--progress-active-bg)',
                           }}
                         />
                       </div>
@@ -287,7 +297,7 @@ export function TodayTab({
                         }}
                         disabled={displayedDone <= 0}
                         aria-label={`Diminuir ${goal.title}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl bg-surface border border-subtle flex items-center justify-center text-primary disabled:opacity-35 shrink-0"
+                        className="btn-secondary-pillow min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
                       >
                         <Minus className="w-4 h-4" />
                       </button>
@@ -320,7 +330,7 @@ export function TodayTab({
                             return copy;
                           });
                         }}
-                        className="flex-1 min-w-0 w-0 min-h-[44px] px-2 text-center font-mono-num text-sm rounded-xl bg-surface border border-subtle text-primary focus:outline-none focus:border-accent"
+                        className="input-field flex-1 min-w-0 w-0 min-h-[44px] px-2 text-center font-mono-num text-sm font-bold"
                       />
 
                       <button
@@ -334,7 +344,7 @@ export function TodayTab({
                           });
                         }}
                         aria-label={`Aumentar ${goal.title}`}
-                        className="min-h-[44px] min-w-[44px] rounded-xl bg-accent flex items-center justify-center shrink-0"
+                        className="btn-primary-glossy min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -346,12 +356,12 @@ export function TodayTab({
           </div>
         )}
 
-        <Pagination
-          currentPage={safePage}
+        <InfiniteScrollSentinel
+          hasMore={hasMore}
+          isLoadingMore={isLoadingMore}
+          visibleCount={visibleCount}
           totalItems={scheduledForDay.length}
-          pageSize={PAGE_SIZE}
-          onPageChange={setPage}
-          scrollTargetRef={listTopRef}
+          sentinelRef={sentinelRef}
         />
       </div>
     </section>

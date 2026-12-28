@@ -36,7 +36,13 @@ function sanitizeLoadedState(raw: ImpulsoData): ImpulsoData {
     checkIns: Array.isArray(raw.checkIns) ? raw.checkIns : [],
     reminders: Array.isArray(raw.reminders) ? raw.reminders : [],
     settings: {
-      theme: raw.settings?.theme ?? 'dark',
+      theme:
+        raw.settings?.theme === 'cream' ||
+        raw.settings?.theme === 'dark' ||
+        raw.settings?.theme === 'soft' ||
+        raw.settings?.theme === 'colorful'
+          ? raw.settings.theme
+          : 'soft',
       tone: raw.settings?.tone ?? 'encouraging',
       notificationsEnabled: Boolean(raw.settings?.notificationsEnabled),
       userName: raw.settings?.userName ?? '',

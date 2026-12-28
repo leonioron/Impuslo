@@ -1,8 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
-  <rect width="512" height="512" rx="116" fill="#090D14"/>
-  <rect x="24" y="24" width="464" height="464" rx="96" fill="#121824" stroke="#1E293B" stroke-width="6"/>
-  <circle cx="256" cy="256" r="154" stroke="#1E293B" stroke-width="26"/>
-  <path d="M 256 102 A 154 154 0 1 1 112 310" stroke="#10B981" stroke-width="26" stroke-linecap="round"/>
-  <path d="M 192 312 L 246 216 L 284 268 L 346 164" stroke="#34D399" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 304 164 L 348 162 L 348 206" stroke="#34D399" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="58%" stop-color="#FAF8F0"/>
+      <stop offset="100%" stop-color="#EAE6D7"/>
+    </linearGradient>
+    <linearGradient id="orangeGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF9933"/>
+      <stop offset="60%" stop-color="#EE7800"/>
+      <stop offset="100%" stop-color="#D66400"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#EFE7A3"/>
+  <rect x="34" y="34" width="444" height="444" rx="92" fill="url(#cardGrad)" stroke="#B9B28E" stroke-width="12"/>
+  <circle cx="256" cy="256" r="144" stroke="#DDD592" stroke-width="26"/>
+  <path d="M 256 112 A 144 144 0 1 1 122 308" stroke="url(#orangeGrad)" stroke-width="26" stroke-linecap="round"/>
+  <path d="M 192 310 L 244 218 L 282 268 L 342 168" stroke="#16805A" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 300 168 L 344 166 L 344 210" stroke="#16805A" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

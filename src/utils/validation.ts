@@ -106,11 +106,12 @@ export function parseAndValidateBackupJson(rawText: string): {
       reminders: Array.isArray(parsed.reminders) ? parsed.reminders : [],
       settings: {
         theme:
-          parsed.settings?.theme === 'light' ||
-          parsed.settings?.theme === 'colorful' ||
-          parsed.settings?.theme === 'dark'
+          parsed.settings?.theme === 'cream' ||
+          parsed.settings?.theme === 'dark' ||
+          parsed.settings?.theme === 'soft' ||
+          parsed.settings?.theme === 'colorful'
             ? parsed.settings.theme
-            : 'dark',
+            : 'soft',
         tone:
           parsed.settings?.tone === 'coach' ||
           parsed.settings?.tone === 'calm' ||

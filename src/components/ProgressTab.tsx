@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Award, Flame, TrendingUp } from 'lucide-react';
+import { Flame, TrendingUp } from 'lucide-react';
 import type { CheckInLog, Goal } from '../types';
 import { toLocalDateKey } from '../utils/dates';
 import {
@@ -43,57 +43,55 @@ export function ProgressTab({ goals, checkIns }: ProgressTabProps) {
     <section className="pt-8 space-y-6 min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
         {/* Resumo de Evolução */}
-        <div className="lg:col-span-5 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 flex items-center justify-between gap-5 min-w-0">
-          <div className="space-y-2 min-w-0">
-            <h1 className="text-xl font-bold text-primary">Sua evolução</h1>
-            <p className="text-sm text-secondary leading-relaxed">
-              {summary.totalForDay === 0
-                ? 'Cadastre metas diárias para acompanhar sua constância.'
-                : summary.pendingForDay > 0
-                  ? `Faltam ${summary.pendingForDay} ${
-                      summary.pendingForDay === 1 ? 'meta' : 'metas'
-                    } para fechar 100% hoje.`
-                  : 'Todas as metas programadas para hoje foram concluídas!'}
-            </p>
-            <div className="pt-2 grid grid-cols-2 gap-3 min-w-0">
-              <div className="min-w-0">
-                <span className="text-xs text-muted flex items-center gap-1">
-                  <Flame className="w-3.5 h-3.5 text-accent shrink-0" />
-                  Sequência
-                </span>
-                <p className="font-mono-num text-lg font-bold text-primary mt-0.5">
-                  {streak}d
-                </p>
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs text-muted flex items-center gap-1">
-                  <Award className="w-3.5 h-3.5 text-accent-secondary shrink-0" />
-                  Concluídas hoje
-                </span>
-                <p className="font-mono-num text-lg font-bold text-primary mt-0.5">
-                  {summary.completedForDay}/{summary.totalForDay}
-                </p>
-              </div>
-            </div>
-          </div>
+        <div className="lg:col-span-5 surface-card p-5 sm:p-6 flex flex-col justify-between gap-4 min-w-0">
+          <h1 className="text-xl font-extrabold text-primary">Sua evolução</h1>
 
-          <ProgressRing
-            percent={summary.percent}
-            size={120}
-            strokeWidth={10}
-            sublabel="hoje"
-          />
+          <div className="flex-1 flex items-center justify-center gap-8 sm:gap-10 py-2 min-w-0">
+            <div className="flex flex-col items-center text-center min-w-0">
+              <span className="text-xs font-bold text-secondary flex items-center gap-1.5">
+                <span
+                  className="w-6 h-6 rounded-[10px] inline-flex items-center justify-center shrink-0"
+                  style={{
+                    color: 'var(--cat-orange)',
+                    backgroundColor:
+                      'color-mix(in srgb, var(--cat-orange) 16%, transparent)',
+                  }}
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                </span>
+                Sequência
+              </span>
+              <p className="font-mono-num text-2xl font-bold text-primary mt-1.5 leading-none">
+                {streak} {streak === 1 ? 'dia' : 'dias'}
+              </p>
+            </div>
+
+            <ProgressRing
+              percent={summary.percent}
+              size={118}
+              strokeWidth={10}
+              sublabel="hoje"
+            />
+          </div>
         </div>
 
         {/* Gráfico de Constância Diária */}
-        <div className="lg:col-span-7 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 min-w-0">
+        <div className="lg:col-span-7 surface-card p-5 sm:p-6 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 divider-dotted-b min-w-0">
             <div className="min-w-0">
-              <h2 className="text-base font-semibold text-primary flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-accent shrink-0" />
+              <h2 className="text-base font-extrabold text-primary flex items-center gap-2">
+                <span
+                  className="w-7 h-7 rounded-[10px] inline-flex items-center justify-center shrink-0"
+                  style={{
+                    color: 'var(--cat-blue)',
+                    backgroundColor: 'color-mix(in srgb, var(--cat-blue) 16%, transparent)',
+                  }}
+                >
+                  <TrendingUp className="w-4 h-4" />
+                </span>
                 <span>Ritmo diário</span>
               </h2>
-              <p className="text-xs text-secondary mt-0.5 tabular-nums">
+              <p className="text-xs font-medium text-secondary mt-1 tabular-nums">
                 Constância média: {avgConsistency}% nos últimos {windowDays} dias
               </p>
             </div>
@@ -101,7 +99,7 @@ export function ProgressTab({ goals, checkIns }: ProgressTabProps) {
             <div
               role="tablist"
               aria-label="Janela do gráfico"
-              className="flex items-center gap-1 p-1 rounded-xl bg-muted shrink-0"
+              className="flex items-center gap-1.5 shrink-0"
             >
               {([7, 14] as const).map((days) => (
                 <button
@@ -110,10 +108,8 @@ export function ProgressTab({ goals, checkIns }: ProgressTabProps) {
                   role="tab"
                   aria-selected={windowDays === days}
                   onClick={() => setWindowDays(days)}
-                  className={`min-h-[36px] px-3 rounded-lg text-xs font-mono-num font-medium whitespace-nowrap transition-colors ${
-                    windowDays === days
-                      ? 'bg-surface text-primary shadow-sm'
-                      : 'text-secondary hover:text-primary'
+                  className={`min-h-[40px] px-3.5 text-xs font-mono-num font-bold whitespace-nowrap transition-all ${
+                    windowDays === days ? 'chip-active' : 'chip-inactive'
                   }`}
                 >
                   {days}d

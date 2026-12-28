@@ -4,14 +4,14 @@ const config: CapacitorConfig = {
   appId: 'app.impulso.metas',
   appName: 'Impulso',
   webDir: 'dist',
-  backgroundColor: '#090D14',
+  backgroundColor: '#D7DFE6',
   server: {
     androidScheme: 'https',
   },
   plugins: {
     LocalNotifications: {
       smallIcon: 'ic_launcher_foreground',
-      iconColor: '#10B981',
+      iconColor: '#1D78B8',
     },
   },
 };

@@ -1,4 +1,4 @@
-export type AppTheme = 'dark' | 'light' | 'colorful';
+export type AppTheme = 'cream' | 'dark' | 'soft' | 'colorful';
 
 export type MotivationTone = 'encouraging' | 'coach' | 'calm';
 

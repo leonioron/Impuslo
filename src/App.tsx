@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import type {
   AppSettings,
+  AppTheme,
   CheckInLog,
   Goal,
   GoalCategory,
@@ -57,10 +58,11 @@ import { ReminderModal } from './components/ReminderModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { Toast } from './components/Toast';
 
-const THEME_META_COLOR: Record<AppSettings['theme'], string> = {
-  dark: '#090D14',
-  light: '#F4F7FA',
-  colorful: '#14102B',
+const THEME_META_COLOR: Record<AppTheme, string> = {
+  cream: '#EFE7A3',
+  dark: '#1E222E',
+  soft: '#D7DFE6',
+  colorful: '#DCD0FF',
 };
 
 function createId(prefix: string): string {
@@ -133,20 +135,13 @@ export default function App() {
     void saveAppState(data);
   }, [data, hydrated]);
 
-  // Aplica tema semântico
+  // Aplica tema selecionado no documento e atualiza cor da barra do navegador/sistema
   useEffect(() => {
-    const theme = data.settings.theme;
-    const root = document.documentElement;
-    root.setAttribute('data-theme', theme);
-    if (theme === 'light') {
-      root.classList.remove('dark');
-    } else {
-      root.classList.add('dark');
-    }
-
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', THEME_META_COLOR[theme]);
+    const theme = data.settings.theme ?? 'soft';
+    document.documentElement.setAttribute('data-theme', theme);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', THEME_META_COLOR[theme] ?? THEME_META_COLOR.soft);
     }
   }, [data.settings.theme]);
 
@@ -365,7 +360,6 @@ export default function App() {
   ) => {
     if (delta === 0) return;
     const nowIso = new Date().toISOString();
-    let justCompleted = false;
 
     setData((prev) => {
       const currentLogged = getCompletedAmountForGoalOnDate(
@@ -401,7 +395,6 @@ export default function App() {
         if (g.id !== goal.id) return g;
         const alreadyCompleted = g.completedDates.includes(dateKey);
         if (reachedTarget && !alreadyCompleted) {
-          justCompleted = true;
           return {
             ...g,
             completedDates: [...g.completedDates, dateKey].sort(),
@@ -424,10 +417,6 @@ export default function App() {
         checkIns: nextCheckIns,
       };
     });
-
-    if (justCompleted) {
-      showToast(`Parabéns! "${goal.title}" concluída!`, 'success');
-    }
   };
 
   const handleSaveReminder = (
@@ -571,21 +560,14 @@ export default function App() {
 
   return (
     <div className="app-root">
-      {/* Faixa fixa superior de proteção contra a barra de status do Android (>= 32px) */}
-      <div
-        className="fixed top-0 left-0 right-0 z-50 h-safe-top bg-canvas"
-        aria-hidden="true"
-      />
-      <div className="h-safe-top" aria-hidden="true" />
-
-      {/* Cabeçalho sticky abaixo da faixa segura */}
-      <header className="sticky top-safe-top z-40 bg-canvas/95 backdrop-blur-md border-b border-subtle">
+      {/* Cabeçalho sticky com pt-safe-top (Android nativo consome insets sem duplicar) */}
+      <header className="sticky top-0 z-40 chrome-bar border-b-2 pt-safe-top">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-8 min-w-0">
           <AppLogo />
 
           <nav
             aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-6"
+            className="hidden md:flex items-center gap-2"
           >
             {navItems.map((item) => {
               const active = activeTab === item.id;
@@ -594,10 +576,10 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => handleSwitchTab(item.id)}
-                  className={`min-h-[44px] px-1 text-sm font-medium whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                  className={`min-h-[44px] px-4 text-sm font-bold whitespace-nowrap shrink-0 transition-all ${
                     active
-                      ? 'border-accent text-primary'
-                      : 'border-transparent text-secondary hover:text-primary'
+                      ? 'chip-active'
+                      : 'rounded-[12px] text-secondary hover:text-primary'
                   }`}
                 >
                   {item.label}
@@ -608,8 +590,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Conteúdo principal */}
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 pb-28 md:pb-12 min-w-0">
+      {/* Conteúdo principal com folga inferior calc(88px + var(--app-safe-bottom)) */}
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 main-bottom-clearance min-w-0">
         {activeTab === 'today' && (
           <TodayTab
             goals={data.goals}
@@ -667,12 +649,12 @@ export default function App() {
         )}
       </main>
 
-      {/* Barra de navegação fixa na base no celular (4 abas) */}
+      {/* Barra de navegação fixa na base no celular (4 abas) com pb-safe-bottom */}
       <nav
         aria-label="Navegação inferior"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-md border-t border-subtle pb-safe-bottom"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 chrome-bar border-t-2 pb-safe-bottom"
       >
-        <div className="grid grid-cols-4 items-center px-2 pt-1.5">
+        <div className="grid grid-cols-4 items-center gap-1 px-2 py-1.5">
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (
@@ -681,12 +663,14 @@ export default function App() {
                 type="button"
                 onClick={() => handleSwitchTab(item.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl transition-colors ${
-                  active ? 'text-accent' : 'text-secondary'
+                className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all ${
+                  active
+                    ? 'chip-active'
+                    : 'rounded-[12px] text-secondary'
                 }`}
               >
                 {item.icon}
-                <span className="text-[11px] font-medium leading-none">
+                <span className="text-[11px] font-bold leading-none">
                   {item.label}
                 </span>
               </button>

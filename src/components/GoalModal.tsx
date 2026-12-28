@@ -78,13 +78,13 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="goal-modal-title"
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe-top"
+      className="fixed inset-0 z-50 modal-backdrop backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 pt-safe-top pb-safe-bottom"
     >
-      <div className="w-full max-w-full sm:max-w-lg min-w-0 max-h-[calc(100dvh-var(--app-safe-top)-12px)] bg-surface border border-subtle rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-subtle min-w-0">
+      <div className="surface-card w-full max-w-full sm:max-w-lg min-w-0 max-h-[calc(100dvh-var(--app-safe-top)-var(--app-safe-bottom)-12px)] rounded-b-none sm:rounded-[18px] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 py-4 divider-dotted-b min-w-0">
           <h2
             id="goal-modal-title"
-            className="text-base font-bold text-primary truncate min-w-0"
+            className="text-base font-extrabold text-primary truncate min-w-0"
           >
             {initialGoal ? 'Editar meta' : 'Nova meta'}
           </h2>
@@ -92,7 +92,7 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Fechar modal"
-            className="min-h-[44px] min-w-[44px] -mr-2 rounded-xl flex items-center justify-center text-secondary hover:text-primary shrink-0"
+            className="btn-secondary-pillow min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -103,13 +103,16 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
           className="flex-1 overflow-y-auto p-5 space-y-4 min-w-0"
         >
           {error && (
-            <div className="p-3 rounded-xl bg-danger-soft text-danger text-xs font-medium">
+            <div
+              className="p-3 rounded-[12px] bg-danger-soft border text-danger text-xs font-bold"
+              style={{ borderColor: 'var(--danger)' }}
+            >
               {error}
             </div>
           )}
 
           <div className="space-y-1.5 min-w-0">
-            <label className="text-xs font-medium text-secondary block">
+            <label className="text-xs font-bold text-secondary block">
               Qual é a sua meta?
             </label>
             <input
@@ -117,18 +120,18 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ex.: Ler 15 páginas de livro"
-              className="w-full min-w-0 min-h-[44px] px-3.5 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent"
+              className="input-field w-full min-w-0 min-h-[44px] px-3.5 text-sm font-medium"
             />
           </div>
 
           <div className="space-y-1.5 min-w-0">
-            <label className="text-xs font-medium text-secondary block">
+            <label className="text-xs font-bold text-secondary block">
               Categoria
             </label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as GoalCategory)}
-              className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
+              className="input-field w-full min-w-0 min-h-[44px] px-3 text-sm font-medium"
             >
               {(Object.keys(CATEGORY_LABELS) as GoalCategory[]).map((cat) => (
                 <option key={cat} value={cat}>
@@ -140,7 +143,7 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
 
           <div className="grid grid-cols-2 gap-3 min-w-0">
             <div className="space-y-1.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
+              <label className="text-xs font-bold text-secondary block">
                 Meta diária
               </label>
               <input
@@ -150,12 +153,12 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
                 step="any"
                 value={targetValue}
                 onChange={(e) => setTargetValue(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle font-mono-num text-sm text-primary focus:outline-none focus:border-accent"
+                className="input-field w-full min-w-0 min-h-[44px] px-3 font-mono-num text-sm font-bold"
               />
             </div>
 
             <div className="space-y-1.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
+              <label className="text-xs font-bold text-secondary block">
                 Unidade
               </label>
               <input
@@ -163,13 +166,13 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 placeholder="páginas, km, min..."
-                className="w-full min-w-0 min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary focus:outline-none focus:border-accent"
+                className="input-field w-full min-w-0 min-h-[44px] px-3 text-sm font-medium"
               />
             </div>
           </div>
 
           <div className="space-y-2 min-w-0">
-            <label className="text-xs font-medium text-secondary block">
+            <label className="text-xs font-bold text-secondary block">
               Dias ativos na semana
             </label>
             <div className="grid grid-cols-7 gap-1.5 min-w-0">
@@ -180,10 +183,8 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
                     key={day}
                     type="button"
                     onClick={() => toggleDay(day)}
-                    className={`min-h-[44px] rounded-xl text-xs font-semibold transition-colors ${
-                      selected
-                        ? 'bg-accent'
-                        : 'bg-surface-elevated border border-subtle text-secondary'
+                    className={`min-h-[44px] text-xs font-bold transition-all ${
+                      selected ? 'chip-active' : 'chip-inactive'
                     }`}
                   >
                     {WEEKDAY_SHORT[day]}
@@ -194,7 +195,7 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
           </div>
 
           <div className="space-y-1.5 min-w-0">
-            <label className="text-xs font-medium text-secondary block">
+            <label className="text-xs font-bold text-secondary block">
               Observação motivacional (opcional)
             </label>
             <textarea
@@ -202,21 +203,21 @@ export function GoalModal({ initialGoal, onClose, onSave }: GoalModalProps) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Por que essa meta é importante para você?"
-              className="w-full min-w-0 p-3 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent"
+              className="input-field w-full min-w-0 p-3 text-sm font-medium"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2 pb-safe-bottom">
+          <div className="flex items-center justify-end gap-2.5 pt-3 divider-dotted">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-xl bg-surface-elevated border border-subtle text-sm text-secondary hover:text-primary"
+              className="btn-secondary-pillow min-h-[46px] px-4 text-sm font-bold"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="min-h-[44px] px-5 rounded-xl bg-accent font-semibold text-sm inline-flex items-center gap-2"
+              className="btn-primary-glossy min-h-[46px] px-5 font-bold text-sm inline-flex items-center gap-2"
             >
               <Check className="w-4 h-4" />
               <span>Salvar</span>

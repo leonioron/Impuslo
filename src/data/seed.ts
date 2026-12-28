@@ -248,7 +248,7 @@ export function createSeedData(): ImpulsoData {
       },
     ],
     settings: {
-      theme: 'dark',
+      theme: 'soft',
       tone: 'encouraging',
       notificationsEnabled: false,
       userName: '',

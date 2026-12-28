@@ -5,13 +5,11 @@ import {
   ClipboardCopy,
   Download,
   FileSpreadsheet,
-  Moon,
   Palette,
   Pencil,
   Plus,
   RotateCcw,
   Send,
-  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -31,7 +29,10 @@ import { WEEKDAY_LABELS } from '../utils/dates';
 import { parseAndValidateBackupJson } from '../utils/validation';
 import { serializeBackupJson } from '../services/portability';
 import type { NotificationPermissionState } from '../services/notifications';
-import { Pagination } from './Pagination';
+import {
+  InfiniteScrollSentinel,
+  useInfiniteScroll,
+} from './InfiniteScrollLoader';
 
 interface SettingsTabProps {
   data: ImpulsoData;
@@ -52,7 +53,54 @@ interface SettingsTabProps {
   onShowToast: (text: string, kind?: 'success' | 'info' | 'warning' | 'error') => void;
 }
 
-const PAGE_SIZE = 5;
+interface ThemeOption {
+  id: AppTheme;
+  label: string;
+  description: string;
+  canvasBg: string;
+  cardBg: string;
+  accentBg: string;
+  border: string;
+}
+
+const THEME_OPTIONS: ThemeOption[] = [
+  {
+    id: 'soft',
+    label: 'Névoa',
+    description: 'Claro suave',
+    canvasBg: '#D7DFE6',
+    cardBg: '#EDF2F6',
+    accentBg: '#1D78B8',
+    border: '#A8B5C2',
+  },
+  {
+    id: 'cream',
+    label: 'Creme',
+    description: 'Clássico quente',
+    canvasBg: '#EFE7A3',
+    cardBg: '#FAF8F0',
+    accentBg: '#EE7800',
+    border: '#B9B28E',
+  },
+  {
+    id: 'dark',
+    label: 'Escuro',
+    description: 'Noturno tátil',
+    canvasBg: '#1E222E',
+    cardBg: '#2D3346',
+    accentBg: '#FF9429',
+    border: '#485270',
+  },
+  {
+    id: 'colorful',
+    label: 'Colorido',
+    description: 'Pastel vibrante',
+    canvasBg: 'linear-gradient(135deg, #DBD0FF 0%, #CBEBFF 50%, #FFD8EA 100%)',
+    cardBg: '#FAF5FF',
+    accentBg: '#E03568',
+    border: '#AB92E3',
+  },
+];
 
 export function SettingsTab({
   data,
@@ -72,13 +120,11 @@ export function SettingsTab({
   onRequestResetSeed,
   onShowToast,
 }: SettingsTabProps) {
-  const [reminderPage, setReminderPage] = useState(1);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [showTextFallback, setShowTextFallback] = useState(false);
   const [pasteJson, setPasteJson] = useState('');
   const [pendingReplaceData, setPendingReplaceData] = useState<ImpulsoData | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const remindersTopRef = useRef<HTMLDivElement>(null);
 
   const previewMsg = useMemo(
     () =>
@@ -96,15 +142,12 @@ export function SettingsTab({
     [data.reminders]
   );
 
-  const totalReminderPages = Math.max(
-    1,
-    Math.ceil(sortedReminders.length / PAGE_SIZE)
+  const { visibleCount, hasMore, isLoadingMore, sentinelRef } = useInfiniteScroll(
+    sortedReminders.length,
+    'reminders_list'
   );
-  const safeReminderPage = Math.min(reminderPage, totalReminderPages);
-  const paginatedReminders = sortedReminders.slice(
-    (safeReminderPage - 1) * PAGE_SIZE,
-    safeReminderPage * PAGE_SIZE
-  );
+
+  const visibleReminders = sortedReminders.slice(0, visibleCount);
 
   const goalById = useMemo(() => {
     const map = new Map<string, Goal>();
@@ -140,16 +183,6 @@ export function SettingsTab({
     e.target.value = '';
   };
 
-  const themeOptions: Array<{
-    id: AppTheme;
-    label: string;
-    icon: React.ReactNode;
-  }> = [
-    { id: 'dark', label: 'Escuro', icon: <Moon className="w-4 h-4" /> },
-    { id: 'light', label: 'Claro', icon: <Sun className="w-4 h-4" /> },
-    { id: 'colorful', label: 'Colorido', icon: <Palette className="w-4 h-4" /> },
-  ];
-
   const permissionLabel =
     notificationPermission === 'granted'
       ? 'Autorizadas'
@@ -164,26 +197,26 @@ export function SettingsTab({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 min-w-0">
         {/* Coluna 1: Notificações Push Personalizadas */}
         <div className="lg:col-span-7 space-y-5 min-w-0">
-          <div className="bg-surface border border-subtle rounded-2xl p-5 sm:p-6 space-y-5 min-w-0">
-            <div className="flex items-start justify-between gap-3 min-w-0">
+          <div className="surface-card p-5 sm:p-6 space-y-5 min-w-0">
+            <div className="flex items-start justify-between gap-3 pb-4 divider-dotted-b min-w-0">
               <div className="min-w-0">
-                <h1 className="text-lg font-bold text-primary">
+                <h1 className="text-lg font-extrabold text-primary">
                   Notificações de foco
                 </h1>
-                <p className="text-xs text-secondary mt-0.5">
+                <p className="text-xs font-medium text-secondary mt-0.5">
                   {permissionLabel} · alertas personalizados ao longo do dia
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={onSendTestNotification}
                   aria-label="Testar notificação agora"
                   title="Testar agora"
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-surface-elevated border border-subtle text-primary flex items-center justify-center shrink-0 hover:border-accent"
+                  className="btn-secondary-pillow min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-4 h-4" style={{ color: 'var(--cat-blue)' }} />
                 </button>
                 <button
                   type="button"
@@ -195,16 +228,16 @@ export function SettingsTab({
                       ? 'Desativar notificações'
                       : 'Ativar notificações'
                   }
-                  className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                  className={`min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0 ${
                     data.settings.notificationsEnabled
-                      ? 'bg-accent'
-                      : 'bg-surface-elevated border border-subtle text-secondary'
+                      ? 'btn-primary-glossy'
+                      : 'btn-secondary-pillow'
                   }`}
                 >
                   {data.settings.notificationsEnabled ? (
                     <Bell className="w-5 h-5" />
                   ) : (
-                    <BellOff className="w-5 h-5" />
+                    <BellOff className="w-5 h-5 text-secondary" />
                   )}
                 </button>
               </div>
@@ -212,10 +245,10 @@ export function SettingsTab({
 
             {/* Seletor de Tom Motivacional */}
             <div className="space-y-2.5 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
+              <label className="text-xs font-bold text-secondary block">
                 Tom das mensagens
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
                 {(Object.keys(TONE_META) as MotivationTone[]).map((toneId) => {
                   const active = data.settings.tone === toneId;
                   return (
@@ -223,16 +256,14 @@ export function SettingsTab({
                       key={toneId}
                       type="button"
                       onClick={() => onUpdateSettings({ tone: toneId })}
-                      className={`min-h-[44px] p-3 rounded-xl border text-left transition-colors min-w-0 ${
-                        active
-                          ? 'bg-accent-soft border-accent text-primary'
-                          : 'bg-surface-elevated border-subtle text-secondary hover:text-primary'
+                      className={`min-h-[48px] p-3 text-left transition-all min-w-0 ${
+                        active ? 'chip-active' : 'chip-inactive'
                       }`}
                     >
-                      <p className="text-xs font-semibold text-primary">
+                      <p className="text-xs font-extrabold">
                         {TONE_META[toneId].label}
                       </p>
-                      <p className="text-[11px] text-secondary mt-0.5 leading-snug">
+                      <p className="text-[11px] font-normal text-secondary mt-0.5 leading-snug">
                         {TONE_META[toneId].description}
                       </p>
                     </button>
@@ -241,32 +272,29 @@ export function SettingsTab({
               </div>
             </div>
 
-            {/* Prévia real da notificação */}
-            <div className="rounded-xl bg-surface-elevated border border-subtle p-4 space-y-1 min-w-0">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+            {/* Prévia real da notificação em área inset */}
+            <div className="surface-inset p-4 space-y-1 min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold text-secondary">
                 <span>Prévia do próximo aviso</span>
                 <span>Agora</span>
               </div>
-              <p className="text-sm font-semibold text-primary">
+              <p className="text-sm font-extrabold text-primary">
                 {previewMsg.title}
               </p>
-              <p className="text-xs text-secondary leading-relaxed">
+              <p className="text-xs text-primary/90 leading-relaxed">
                 {previewMsg.body}
               </p>
             </div>
           </div>
 
-          {/* Lista de Horários de Lembretes (paginada em 5 itens) */}
-          <div
-            ref={remindersTopRef}
-            className="scroll-mt-24 bg-surface border border-subtle rounded-2xl p-5 sm:p-6 min-w-0"
-          >
-            <div className="flex items-center justify-between gap-3 mb-4 min-w-0">
+          {/* Lista de Horários de Lembretes (Scroll Infinito 10 itens) */}
+          <div className="surface-card p-5 sm:p-6 min-w-0">
+            <div className="flex items-center justify-between gap-3 pb-4 mb-4 divider-dotted-b min-w-0">
               <div className="min-w-0">
-                <h2 className="text-base font-semibold text-primary">
+                <h2 className="text-base font-extrabold text-primary">
                   Horários programados
                 </h2>
-                <p className="text-xs text-secondary mt-0.5 tabular-nums">
+                <p className="text-xs font-medium text-secondary mt-0.5 tabular-nums">
                   {sortedReminders.length}{' '}
                   {sortedReminders.length === 1 ? 'lembrete' : 'lembretes'}
                 </p>
@@ -275,86 +303,97 @@ export function SettingsTab({
                 type="button"
                 onClick={onOpenNewReminder}
                 aria-label="Adicionar horário de lembrete"
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-accent flex items-center justify-center shrink-0"
+                className="btn-primary-glossy min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
               >
                 <Plus className="w-5 h-5" />
               </button>
             </div>
 
-            {paginatedReminders.length === 0 ? (
-              <p className="text-sm text-secondary py-6 text-center">
-                Nenhum horário configurado. Toque no botão + para agendar.
-              </p>
+            {visibleReminders.length === 0 ? (
+              <div className="surface-inset py-6 px-4 text-center">
+                <p className="text-sm font-medium text-primary">
+                  Nenhum horário configurado. Toque no botão + para agendar.
+                </p>
+              </div>
             ) : (
-              <div className="divide-y divide-[var(--border-subtle)] min-w-0">
-                {paginatedReminders.map((rem) => {
+              <div className="space-y-3 min-w-0">
+                {visibleReminders.map((rem) => {
                   const linked = rem.goalId ? goalById.get(rem.goalId) : null;
                   const daysText =
                     rem.activeDays.length === 7
-                      ? 'Todos os dias'
+                      ? 'Diário'
                       : rem.activeDays.map((d) => WEEKDAY_LABELS[d]).join(', ');
 
                   return (
                     <div
                       key={rem.id}
-                      className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 min-w-0"
+                      className="surface-subcard p-3.5 space-y-2.5 min-w-0"
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className="font-mono-num text-base font-bold text-primary shrink-0">
+                      {/* Linha superior: horário cadastrado + botões de ação */}
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="font-mono-num text-base font-bold time-badge rounded-[10px] px-2.5 py-1 shrink-0">
                           {rem.time}
                         </span>
-                        <div className="min-w-0 flex-1">
-                          <p
-                            className={`text-sm font-medium truncate ${
-                              rem.enabled ? 'text-primary' : 'text-muted'
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onToggleReminder(rem)}
+                            aria-label={
+                              rem.enabled
+                                ? `Pausar lembrete ${rem.label}`
+                                : `Ativar lembrete ${rem.label}`
+                            }
+                            className={`min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0 ${
+                              rem.enabled
+                                ? 'btn-primary-glossy'
+                                : 'btn-secondary-pillow'
                             }`}
                           >
-                            {rem.label}
-                          </p>
-                          <p className="text-xs text-secondary truncate">
-                            {daysText}
-                            {linked ? ` · ${linked.title}` : ''}
-                          </p>
+                            {rem.enabled ? (
+                              <Bell className="w-4 h-4" />
+                            ) : (
+                              <BellOff className="w-4 h-4 text-secondary" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onOpenEditReminder(rem)}
+                            aria-label={`Editar lembrete ${rem.label}`}
+                            className="btn-secondary-pillow min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+                          >
+                            <Pencil
+                              className="w-4 h-4"
+                              style={{ color: 'var(--cat-blue)' }}
+                            />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRequestDeleteReminder(rem)}
+                            aria-label={`Excluir lembrete ${rem.label}`}
+                            className="btn-secondary-pillow min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
+                          >
+                            <Trash2
+                              className="w-4 h-4"
+                              style={{ color: 'var(--cat-coral)' }}
+                            />
+                          </button>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onToggleReminder(rem)}
-                          aria-label={
-                            rem.enabled
-                              ? `Pausar lembrete ${rem.label}`
-                              : `Ativar lembrete ${rem.label}`
-                          }
-                          className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center shrink-0 ${
-                            rem.enabled
-                              ? 'text-accent bg-accent-soft'
-                              : 'text-muted bg-surface-elevated'
+                      {/* Linha inferior: descrição em toda a largura disponível */}
+                      <div className="w-full min-w-0 space-y-0.5 pt-2 divider-dotted">
+                        <p
+                          className={`w-full text-sm font-bold leading-snug break-words ${
+                            rem.enabled ? 'text-primary' : 'text-muted'
                           }`}
                         >
-                          {rem.enabled ? (
-                            <Bell className="w-4 h-4" />
-                          ) : (
-                            <BellOff className="w-4 h-4" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onOpenEditReminder(rem)}
-                          aria-label={`Editar lembrete ${rem.label}`}
-                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-secondary hover:text-primary hover:bg-surface-elevated shrink-0"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onRequestDeleteReminder(rem)}
-                          aria-label={`Excluir lembrete ${rem.label}`}
-                          className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-secondary hover:text-danger hover:bg-danger-soft shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                          {rem.label}
+                        </p>
+                        <p className="w-full text-xs text-secondary leading-relaxed break-words">
+                          {daysText}
+                          {linked ? ` · ${linked.title}` : ''}
+                        </p>
                       </div>
                     </div>
                   );
@@ -362,54 +401,86 @@ export function SettingsTab({
               </div>
             )}
 
-            <Pagination
-              currentPage={safeReminderPage}
+            <InfiniteScrollSentinel
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              visibleCount={visibleCount}
               totalItems={sortedReminders.length}
-              pageSize={PAGE_SIZE}
-              onPageChange={setReminderPage}
-              scrollTargetRef={remindersTopRef}
+              sentinelRef={sentinelRef}
             />
           </div>
         </div>
 
         {/* Coluna 2: Aparência, Perfil e Portabilidade Offline */}
         <div className="lg:col-span-5 space-y-5 min-w-0">
-          {/* Aparência e Saudação */}
-          <div className="bg-surface border border-subtle rounded-2xl p-5 sm:p-6 space-y-5 min-w-0">
-            <h2 className="text-base font-semibold text-primary">
-              Aparência e perfil
+          {/* Aparência e perfil */}
+          <div className="surface-card p-5 sm:p-6 space-y-5 min-w-0">
+            <h2 className="text-base font-extrabold text-primary pb-3 divider-dotted-b flex items-center gap-2">
+              <Palette
+                className="w-4 h-4 shrink-0"
+                style={{ color: 'var(--accent-primary)' }}
+              />
+              <span>Aparência e perfil</span>
             </h2>
 
-            <div className="space-y-2 min-w-0">
-              <label className="text-xs font-medium text-secondary block">
+            {/* Seletor de Temas (4 opções táteis) */}
+            <div className="space-y-2.5 min-w-0">
+              <label className="text-xs font-bold text-secondary block">
                 Tema visual
               </label>
-              <div className="grid grid-cols-3 gap-2 min-w-0">
-                {themeOptions.map((opt) => {
-                  const selected = data.settings.theme === opt.id;
+              <div className="grid grid-cols-2 gap-2.5 min-w-0">
+                {THEME_OPTIONS.map((opt) => {
+                  const active = data.settings.theme === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => onUpdateSettings({ theme: opt.id })}
-                      className={`min-h-[48px] px-2 rounded-xl border flex flex-col items-center justify-center gap-1 text-xs font-medium transition-colors min-w-0 ${
-                        selected
-                          ? 'bg-accent-soft border-accent text-accent'
-                          : 'bg-surface-elevated border-subtle text-secondary hover:text-primary'
+                      aria-pressed={active}
+                      className={`min-h-[64px] p-2.5 text-left flex items-center gap-2.5 transition-all min-w-0 ${
+                        active ? 'chip-active' : 'chip-inactive'
                       }`}
                     >
-                      {opt.icon}
-                      <span className="truncate">{opt.label}</span>
+                      {/* Miniatura tátil do tema */}
+                      <span
+                        className="w-10 h-10 rounded-[10px] p-1.5 flex flex-col justify-between shrink-0 border-2"
+                        style={{
+                          background: opt.canvasBg,
+                          borderColor: opt.border,
+                        }}
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="w-full h-3.5 rounded-[4px] block border"
+                          style={{
+                            backgroundColor: opt.cardBg,
+                            borderColor: opt.border,
+                          }}
+                        />
+                        <span
+                          className="w-4/5 h-2 rounded-full block"
+                          style={{ backgroundColor: opt.accentBg }}
+                        />
+                      </span>
+
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-extrabold leading-tight truncate">
+                          {opt.label}
+                        </span>
+                        <span className="block text-[11px] font-medium text-secondary leading-tight mt-0.5 truncate">
+                          {opt.description}
+                        </span>
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            <div className="space-y-2 min-w-0">
+            <div className="pt-4 divider-dotted space-y-2 min-w-0">
               <label
                 htmlFor="impulso-user-name"
-                className="text-xs font-medium text-secondary block"
+                className="text-xs font-bold text-secondary block"
               >
                 Como devo te chamar? (opcional)
               </label>
@@ -420,18 +491,18 @@ export function SettingsTab({
                 placeholder="Ex.: Ana"
                 value={data.settings.userName}
                 onChange={(e) => onUpdateSettings({ userName: e.target.value })}
-                className="w-full min-w-0 min-h-[44px] px-3.5 rounded-xl bg-surface-elevated border border-subtle text-sm text-primary placeholder:text-muted focus:outline-none focus:border-accent"
+                className="input-field w-full min-w-0 min-h-[44px] px-3.5 text-sm font-medium"
               />
             </div>
           </div>
 
           {/* Portabilidade de Dados Offline */}
-          <div className="bg-surface border border-subtle rounded-2xl p-5 sm:p-6 space-y-4 min-w-0">
-            <div className="min-w-0">
-              <h2 className="text-base font-semibold text-primary">
+          <div className="surface-card p-5 sm:p-6 space-y-4 min-w-0">
+            <div className="pb-3 divider-dotted-b min-w-0">
+              <h2 className="text-base font-extrabold text-primary">
                 Backup e portabilidade
               </h2>
-              <p className="text-xs text-secondary mt-0.5">
+              <p className="text-xs font-medium text-secondary mt-0.5">
                 Dados salvos localmente (IndexedDB + localStorage)
               </p>
             </div>
@@ -441,33 +512,39 @@ export function SettingsTab({
               <button
                 type="button"
                 onClick={onExportJson}
-                className="min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle hover:border-accent text-primary text-xs font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap min-w-0"
+                className="btn-secondary-pillow min-h-[46px] px-3 text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap min-w-0"
               >
-                <Download className="w-4 h-4 text-accent shrink-0" />
+                <Download
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: 'var(--cat-orange)' }}
+                />
                 <span>JSON</span>
               </button>
               <button
                 type="button"
                 onClick={onExportCsv}
-                className="min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle hover:border-accent text-primary text-xs font-medium inline-flex items-center justify-center gap-2 whitespace-nowrap min-w-0"
+                className="btn-secondary-pillow min-h-[46px] px-3 text-xs font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap min-w-0"
               >
-                <FileSpreadsheet className="w-4 h-4 text-accent-secondary shrink-0" />
+                <FileSpreadsheet
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: 'var(--cat-mint)' }}
+                />
                 <span>CSV</span>
               </button>
             </div>
 
             {/* Modo de Importação */}
-            <div className="pt-2 border-t border-subtle space-y-3 min-w-0">
+            <div className="pt-3 divider-dotted space-y-3 min-w-0">
               <div className="flex items-center justify-between gap-2 min-w-0">
-                <span className="text-xs text-secondary">Modo ao importar</span>
-                <div className="flex items-center gap-1 p-1 rounded-xl bg-muted shrink-0">
+                <span className="text-xs font-bold text-secondary">
+                  Modo ao importar
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => setImportMode('merge')}
-                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                      importMode === 'merge'
-                        ? 'bg-surface text-primary'
-                        : 'text-secondary'
+                    className={`min-h-[38px] px-3 text-xs font-bold whitespace-nowrap ${
+                      importMode === 'merge' ? 'chip-active' : 'chip-inactive'
                     }`}
                   >
                     Mesclar
@@ -475,10 +552,8 @@ export function SettingsTab({
                   <button
                     type="button"
                     onClick={() => setImportMode('replace')}
-                    className={`min-h-[34px] px-2.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                      importMode === 'replace'
-                        ? 'bg-surface text-primary'
-                        : 'text-secondary'
+                    className={`min-h-[38px] px-3 text-xs font-bold whitespace-nowrap ${
+                      importMode === 'replace' ? 'chip-active' : 'chip-inactive'
                     }`}
                   >
                     Substituir
@@ -498,7 +573,7 @@ export function SettingsTab({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-accent font-semibold text-xs inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  className="btn-primary-glossy flex-1 min-w-0 min-h-[46px] px-3 font-bold text-xs inline-flex items-center justify-center gap-2 whitespace-nowrap"
                 >
                   <Upload className="w-4 h-4 shrink-0" />
                   <span>Importar JSON</span>
@@ -508,16 +583,19 @@ export function SettingsTab({
                   onClick={onCopyJsonText}
                   aria-label="Copiar JSON de backup"
                   title="Copiar JSON"
-                  className="min-h-[44px] min-w-[44px] rounded-xl bg-surface-elevated border border-subtle text-primary flex items-center justify-center shrink-0 hover:border-accent"
+                  className="btn-secondary-pillow min-h-[46px] min-w-[46px] flex items-center justify-center shrink-0"
                 >
-                  <ClipboardCopy className="w-4 h-4" />
+                  <ClipboardCopy
+                    className="w-4 h-4"
+                    style={{ color: 'var(--cat-purple)' }}
+                  />
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={() => setShowTextFallback((v) => !v)}
-                className="w-full min-h-[40px] text-xs text-secondary hover:text-primary underline underline-offset-4 text-left"
+                className="w-full min-h-[40px] text-xs font-bold text-secondary hover:text-primary underline underline-offset-4 text-left"
               >
                 {showTextFallback
                   ? 'Ocultar colagem manual de JSON'
@@ -531,21 +609,21 @@ export function SettingsTab({
                     value={pasteJson}
                     onChange={(e) => setPasteJson(e.target.value)}
                     placeholder='Cole aqui o conteúdo JSON exportado...'
-                    className="w-full min-w-0 p-3 rounded-xl bg-surface-elevated border border-subtle font-mono text-xs text-primary placeholder:text-muted focus:outline-none focus:border-accent"
+                    className="input-field w-full min-w-0 p-3 font-mono-num text-xs"
                   />
                   <div className="flex items-center gap-2 min-w-0">
                     <button
                       type="button"
                       onClick={() => applyParsedImport(pasteJson)}
                       disabled={!pasteJson.trim()}
-                      className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-accent font-semibold text-xs disabled:opacity-40"
+                      className="btn-primary-glossy flex-1 min-w-0 min-h-[44px] px-3 font-bold text-xs"
                     >
-                      Aplicar JSON colado
+                      Aplicar JSON
                     </button>
                     <button
                       type="button"
                       onClick={() => setPasteJson(serializeBackupJson(data))}
-                      className="min-h-[44px] px-3 rounded-xl bg-surface-elevated border border-subtle text-xs text-secondary hover:text-primary whitespace-nowrap shrink-0"
+                      className="btn-secondary-pillow min-h-[44px] px-3 text-xs font-bold whitespace-nowrap shrink-0"
                     >
                       Carregar atual
                     </button>
@@ -555,8 +633,11 @@ export function SettingsTab({
 
               {/* Confirmação inline para Substituir Tudo */}
               {pendingReplaceData && (
-                <div className="p-3.5 rounded-xl bg-danger-soft border border-[var(--danger)] space-y-2.5 min-w-0">
-                  <p className="text-xs text-primary font-medium">
+                <div
+                  className="p-3.5 rounded-[12px] bg-danger-soft border-2 space-y-2.5 min-w-0"
+                  style={{ borderColor: 'var(--danger)' }}
+                >
+                  <p className="text-xs text-primary font-bold">
                     Substituir todos os seus dados atuais pelo backup selecionado?
                   </p>
                   <div className="flex items-center gap-2">
@@ -567,14 +648,14 @@ export function SettingsTab({
                         setPendingReplaceData(null);
                         setPasteJson('');
                       }}
-                      className="flex-1 min-h-[44px] px-3 rounded-xl bg-[var(--danger)] text-white text-xs font-semibold"
+                      className="btn-danger-glossy flex-1 min-h-[44px] px-3 text-xs font-bold"
                     >
-                      Confirmar substituição
+                      Confirmar
                     </button>
                     <button
                       type="button"
                       onClick={() => setPendingReplaceData(null)}
-                      className="min-h-[44px] px-3 rounded-xl bg-surface border border-subtle text-xs text-primary"
+                      className="btn-secondary-pillow min-h-[44px] px-3 text-xs font-bold"
                     >
                       Cancelar
                     </button>
@@ -583,16 +664,21 @@ export function SettingsTab({
               )}
             </div>
 
-            <div className="pt-2 border-t border-subtle flex items-center justify-between gap-2 min-w-0">
-              <span className="text-xs text-muted">Restaurar exemplos iniciais</span>
+            <div className="pt-3 divider-dotted flex items-center justify-between gap-2 min-w-0">
+              <span className="text-xs font-bold text-secondary">
+                Restaurar exemplos iniciais
+              </span>
               <button
                 type="button"
                 onClick={onRequestResetSeed}
                 aria-label="Restaurar dados iniciais"
                 title="Restaurar dados iniciais"
-                className="min-h-[44px] min-w-[44px] rounded-xl bg-surface-elevated border border-subtle text-secondary hover:text-danger hover:border-[var(--danger)] flex items-center justify-center shrink-0"
+                className="btn-secondary-pillow min-h-[44px] min-w-[44px] flex items-center justify-center shrink-0"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw
+                  className="w-4 h-4"
+                  style={{ color: 'var(--cat-coral)' }}
+                />
               </button>
             </div>
           </div>
